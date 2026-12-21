@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/core_bg">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/teacher_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="@color/core_surface"
+        app:title="Thêm câu hỏi"
+        xmlns:app="http://schemas.android.com/apk/res-auto"
+        app:titleTextColor="@color/core_text_primary" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="1dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="@color/teacher_stroke_default"
+                app:cardBackgroundColor="@color/core_surface"
+                android:layout_marginBottom="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Nội dung câu hỏi"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/core_text_primary"
+                        android:layout_marginBottom="12dp" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:boxStrokeColor="@color/teacher_box_stroke_color"
+                        app:boxBackgroundColor="#FFFFFF"
+                        app:hintTextColor="@color/core_primary"
+                        app:boxCornerRadiusTopStart="12dp" app:boxCornerRadiusTopEnd="12dp" app:boxCornerRadiusBottomStart="12dp" app:boxCornerRadiusBottomEnd="12dp">
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/teacher_et_content"
+                            android:layout_width="match_parent"
+                            android:layout_height="100dp"
+                            android:gravity="top|start"
+                            android:textColor="@color/core_text_primary"
+                            android:textColorHint="#6B7280"
+                            android:hint="Nhập đề bài..." />
+                    </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="1dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="@color/teacher_stroke_default"
+                app:cardBackgroundColor="@color/core_surface"
+                android:layout_marginBottom="24dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Các đáp án"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/core_text_primary"
+                        android:layout_marginBottom="16dp" />
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="12dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="A" android:textStyle="bold" android:textSize="16sp" android:layout_marginEnd="12dp" />
+                        <com.google.android.material.textfield.TextInputLayout style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" app:boxStrokeColor="@color/teacher_box_stroke_color" app:boxBackgroundColor="#FFFFFF" app:hintTextColor="@color/core_primary" app:boxCornerRadiusTopStart="12dp" app:boxCornerRadiusTopEnd="12dp" app:boxCornerRadiusBottomStart="12dp" app:boxCornerRadiusBottomEnd="12dp">
+                            <com.google.android.material.textfield.TextInputEditText android:id="@+id/teacher_et_opt_a" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/core_text_primary" android:textColorHint="#6B7280" android:hint="Đáp án A" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="12dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="B" android:textStyle="bold" android:textSize="16sp" android:layout_marginEnd="12dp" />
+                        <com.google.android.material.textfield.TextInputLayout style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" app:boxStrokeColor="@color/teacher_box_stroke_color" app:boxBackgroundColor="#FFFFFF" app:hintTextColor="@color/core_primary" app:boxCornerRadiusTopStart="12dp" app:boxCornerRadiusTopEnd="12dp" app:boxCornerRadiusBottomStart="12dp" app:boxCornerRadiusBottomEnd="12dp">
+                            <com.google.android.material.textfield.TextInputEditText android:id="@+id/teacher_et_opt_b" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/core_text_primary" android:textColorHint="#6B7280" android:hint="Đáp án B" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="12dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="C" android:textStyle="bold" android:textSize="16sp" android:layout_marginEnd="12dp" />
+                        <com.google.android.material.textfield.TextInputLayout style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" app:boxStrokeColor="@color/teacher_box_stroke_color" app:boxBackgroundColor="#FFFFFF" app:hintTextColor="@color/core_primary" app:boxCornerRadiusTopStart="12dp" app:boxCornerRadiusTopEnd="12dp" app:boxCornerRadiusBottomStart="12dp" app:boxCornerRadiusBottomEnd="12dp">
+                            <com.google.android.material.textfield.TextInputEditText android:id="@+id/teacher_et_opt_c" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/core_text_primary" android:textColorHint="#6B7280" android:hint="Đáp án C" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="24dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="D" android:textStyle="bold" android:textSize="16sp" android:layout_marginEnd="12dp" />
+                        <com.google.android.material.textfield.TextInputLayout style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" app:boxStrokeColor="@color/teacher_box_stroke_color" app:boxBackgroundColor="#FFFFFF" app:hintTextColor="@color/core_primary" app:boxCornerRadiusTopStart="12dp" app:boxCornerRadiusTopEnd="12dp" app:boxCornerRadiusBottomStart="12dp" app:boxCornerRadiusBottomEnd="12dp">
+                            <com.google.android.material.textfield.TextInputEditText android:id="@+id/teacher_et_opt_d" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/core_text_primary" android:textColorHint="#6B7280" android:hint="Đáp án D" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Chọn đáp án đúng nhất"
+                        android:textSize="14sp"
+                        android:textColor="@color/core_text_secondary"
+                        android:layout_marginBottom="8dp" />
+
+                    <RadioGroup
+                        android:id="@+id/teacher_rg_correct"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+                        <RadioButton android:id="@+id/teacher_rb_a" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="A" />
+                        <RadioButton android:id="@+id/teacher_rb_b" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="B" />
+                        <RadioButton android:id="@+id/teacher_rb_c" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="C" />
+                        <RadioButton android:id="@+id/teacher_rb_d" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="D" />
+                    </RadioGroup>
+
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="16dp" android:background="@color/core_surface" android:elevation="4dp">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/teacher_btn_save_q"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:text="Lưu câu hỏi"
+            android:textAllCaps="false"
+            android:textSize="16sp"
+            app:cornerRadius="12dp"
+            app:backgroundTint="@color/core_primary" />
+    </LinearLayout>
+</LinearLayout>

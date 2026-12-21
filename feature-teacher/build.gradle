@@ -1,0 +1,37 @@
+plugins {
+    alias(libs.plugins.android.library)
+}
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localProperties.load(new java.io.FileInputStream(localPropertiesFile))
+}
+def geminiKey = localProperties.getProperty('GEMINI_API_KEY', '')
+
+android {
+    namespace 'com.example.azotamini.teacher'
+    compileSdk 37
+    resourcePrefix 'teacher_'
+
+    defaultConfig {
+        minSdk 26
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField "String", "GEMINI_API_KEY", "\"${geminiKey}\""
+    }
+
+    buildFeatures {
+        viewBinding true
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation project(':core')
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+}

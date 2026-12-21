@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="exam_color_answered">#4CAF50</color>
+    <color name="exam_color_unanswered">#E0E0E0</color>
+    <color name="exam_color_uncertain">#FF9800</color>
+    <color name="exam_color_selected_bg">#E3F2FD</color>
+    <color name="exam_color_selected_stroke">#2196F3</color>
+    <color name="exam_color_default_bg">#FFFFFF</color>
+    <color name="exam_color_default_stroke">#BDBDBD</color>
+    <color name="exam_color_warning">#F44336</color>
+    <color name="exam_color_text_primary">#212121</color>
+    <color name="exam_color_text_secondary">#757575</color>
+</resources>

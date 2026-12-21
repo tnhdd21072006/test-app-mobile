@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".teacher.TeacherDashboardActivity" />
+        <activity android:name=".teacher.TeacherCreateExamActivity" />
+        <activity android:name=".teacher.TeacherExamDetailActivity" />
+        <activity android:name=".teacher.TeacherRoomLobbyActivity" />
+        <activity android:name=".teacher.TeacherAddQuestionActivity" />
+        <activity android:name=".teacher.TeacherImportPdfActivity" />
+        <activity android:name=".teacher.TeacherSubmissionDetailActivity" />
+        <activity android:name=".teacher.TeacherExamReportActivity" />
+        <activity android:name=".teacher.TeacherRoomResultDetailActivity" />
+    </application>
+</manifest>

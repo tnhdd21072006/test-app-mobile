@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="100dp"
+    android:viewportWidth="200"
+    android:viewportHeight="100"
+    android:alpha="0.3">
+  <!-- Mô phỏng nhẹ nền sao hoặc đường viền tuyết/thông, tuỳ thuộc vào event. Đơn giản hóa. -->
+  <path
+      android:fillColor="#FFFFFF"
+      android:pathData="M10,10a2,2 0 1,1 -4,0a2,2 0 1,1 4,0 M40,30a1,1 0 1,1 -2,0a1,1 0 1,1 2,0 M150,20a2,2 0 1,1 -4,0a2,2 0 1,1 4,0"/>
+</vector>

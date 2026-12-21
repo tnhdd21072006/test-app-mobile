@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:padding="4dp">
+
+    <TextView
+        android:id="@+id/exam_tv_grid_number"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:background="@drawable/exam_bg_grid_unanswered"
+        android:textColor="@color/exam_color_text_primary"
+        android:text="1" />
+
+    <ImageView
+        android:id="@+id/exam_iv_uncertain_badge"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_gravity="top|end"
+        android:layout_marginEnd="8dp"
+        android:layout_marginTop="0dp"
+        android:src="@android:drawable/ic_dialog_info"
+        app:tint="@color/exam_color_uncertain"
+        android:visibility="gone" />
+
+</FrameLayout>

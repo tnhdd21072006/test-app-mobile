@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="teacher_badge_open_bg">#DCFCE7</color>
+    <color name="teacher_badge_open_text">#15803D</color>
+    <color name="teacher_badge_closed_bg">#FEE2E2</color>
+    <color name="teacher_badge_closed_text">#B91C1C</color>
+    <color name="teacher_badge_draft_bg">#F3F4F6</color>
+    <color name="teacher_badge_draft_text">#4B5563</color>
+    <color name="teacher_code_box_bg">#EFF6FF</color>
+    <color name="teacher_code_box_stroke">#BFDBFE</color>
+    <color name="teacher_stroke_default">#E5E7EB</color>
+    <color name="teacher_icon_bg_blue">#DBEAFE</color>
+    <color name="teacher_text_input_stroke">#CBD5E1</color>
+</resources>

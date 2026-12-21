@@ -1,0 +1,12 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.AzotaMini" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/core_primary</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">#111827</item>
+        <item name="colorError">@color/core_error</item>
+        <item name="colorOnError">#FFFFFF</item>
+        <item name="android:colorBackground">@color/core_bg</item>
+        <item name="colorOnBackground">#111827</item>
+    </style>
+</resources>

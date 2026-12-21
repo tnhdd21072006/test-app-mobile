@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="teacher_app_name">AzotaMini</string>
+    <string name="teacher_app_desc">Hệ thống thi trắc nghiệm trực tuyến</string>
+    <string name="teacher_stat_total_exam">Tổng số đề</string>
+    <string name="teacher_stat_open_exam">Đang mở</string>
+    <string name="teacher_zero">0</string>
+</resources>

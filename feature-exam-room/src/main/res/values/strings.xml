@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="exam_submit">Nộp bài</string>
+    <string name="exam_questions_list">Danh sách câu</string>
+    <string name="exam_uncertain">Chưa chắc chắn</string>
+    <string name="exam_prev">Câu trước</string>
+    <string name="exam_next">Câu sau</string>
+    <string name="exam_time_left">Thời gian: %s</string>
+    <string name="exam_room_title">Làm bài thi</string>
+</resources>
