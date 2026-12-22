@@ -723,9 +723,9 @@ public class TeacherExamDetailActivity extends AppCompatActivity {
                         return;
                     }
                     
-                    int duration = Integer.parseInt(durationStr);
+                    int duration = ExamDuration.parseMinutes(durationStr);
                     if (duration <= 0) {
-                        Toast.makeText(this, "Thời gian phải lớn hơn 0", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, "Thời gian phải là số phút nguyên dương hợp lệ", Toast.LENGTH_SHORT).show();
                         return;
                     }
                     
@@ -829,54 +829,40 @@ public class TeacherExamDetailActivity extends AppCompatActivity {
                 return;
             }
 
-            dialog.dismiss();
-
             Question q = new Question();
             q.examId = examId;
             q.content = content;
             q.orderIndex = questionList.size();
+            List<Option> options = new ArrayList<>();
+            for (int i = 0; i < etOpts.length; i++) {
+                String optText = etOpts[i].getText().toString().trim();
+                if (!optText.isEmpty()) options.add(createOpt(null, optText, i == correctIndex));
+            }
 
-            final int finalCorrectIndex = correctIndex;
+            etContent.setEnabled(false);
+            for (EditText option : etOpts) option.setEnabled(false);
+            for (RadioButton radio : rbs) radio.setEnabled(false);
+            saveNewQuestion(dialog, new QuestionWriter(api, q, options));
+        });
+    }
 
-            binding.teacherPbLoading.setVisibility(View.VISIBLE);
-            api.createQuestion("return=representation", q).enqueue(new Callback<List<Question>>() {
-                @Override
-                public void onResponse(Call<List<Question>> call, Response<List<Question>> response) {
-                    if (response.isSuccessful() && response.body() != null && !response.body().isEmpty()) {
-                        String qId = response.body().get(0).id;
-                        List<Option> options = new ArrayList<>();
-                        for (int i = 0; i < etOpts.length; i++) {
-                            String optText = etOpts[i].getText().toString().trim();
-                            if (!optText.isEmpty()) {
-                                boolean isCorrect = (i == finalCorrectIndex);
-                                options.add(createOpt(qId, optText, isCorrect));
-                            }
-                        }
-
-                        api.createOptions(options).enqueue(new Callback<Void>() {
-                            @Override
-                            public void onResponse(Call<Void> call, Response<Void> response) {
-                                loadQuestions();
-                            }
-
-                            @Override
-                            public void onFailure(Call<Void> call, Throwable t) {
-                                binding.teacherPbLoading.setVisibility(View.GONE);
-                                Toast.makeText(TeacherExamDetailActivity.this, "Lỗi lưu đáp án", Toast.LENGTH_SHORT).show();
-                            }
-                        });
-                    } else {
-                        binding.teacherPbLoading.setVisibility(View.GONE);
-                        Toast.makeText(TeacherExamDetailActivity.this, "Lỗi tạo câu hỏi", Toast.LENGTH_SHORT).show();
-                    }
-                }
-
-                @Override
-                public void onFailure(Call<List<Question>> call, Throwable t) {
-                    binding.teacherPbLoading.setVisibility(View.GONE);
-                    Toast.makeText(TeacherExamDetailActivity.this, "Lỗi mạng", Toast.LENGTH_SHORT).show();
-                }
-            });
+    private void saveNewQuestion(AlertDialog dialog, QuestionWriter writer) {
+        dialog.setCancelable(false);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        writer.save(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            dialog.dismiss();
+            loadQuestions();
+        }, () -> {
+            if (isFinishing() || isDestroyed()) return;
+            dialog.setCancelable(true);
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Thử lại");
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> saveNewQuestion(dialog, writer));
+            if (writer.questionId() != null) dialog.setOnDismissListener(ignored -> loadQuestions());
+            Toast.makeText(this, "Chưa lưu đủ câu hỏi và đáp án", Toast.LENGTH_LONG).show();
         });
     }
 

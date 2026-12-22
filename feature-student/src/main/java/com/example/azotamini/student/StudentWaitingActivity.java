@@ -31,12 +31,14 @@ public class StudentWaitingActivity extends AppCompatActivity {
     private com.example.azotamini.core.session.SingleSessionGuard sessionGuard;
     
     private String examId;
+    private String roomId;
     private String roomCode;
     private String examTitle;
     private String roomName;
     private int durationMinutes;
     private boolean shuffleQuestions;
     private boolean shuffleOptions;
+    private boolean allowViewAnswers;
 
     private Handler pollingHandler = new Handler(Looper.getMainLooper());
     private Runnable pollingRunnable = new Runnable() {
@@ -59,6 +61,7 @@ public class StudentWaitingActivity extends AppCompatActivity {
         sessionManager = new SessionManager(this);
 
         examId = getIntent().getStringExtra("EXAM_ID");
+        roomId = getIntent().getStringExtra("EXTRA_ROOM_ID");
         roomCode = getIntent().getStringExtra("EXAM_CODE");
         examTitle = getIntent().getStringExtra("EXAM_TITLE");
         roomName = getIntent().getStringExtra("ROOM_NAME");
@@ -155,12 +158,18 @@ public class StudentWaitingActivity extends AppCompatActivity {
                         return;
                     }
 
+                    if (!examId.equals(room.examId) || (roomId != null && !roomId.equals(room.id))) {
+                        handleRoomClosed();
+                        return;
+                    }
                     if (room.isStarted()) {
+                        roomId = room.id;
                         pollingHandler.removeCallbacks(pollingRunnable);
 
                         durationMinutes = room.durationMinutes;
                         shuffleQuestions = room.shuffleQuestions;
                         shuffleOptions = room.shuffleOptions;
+                        allowViewAnswers = room.allowViewAnswers;
                         if (room.roomName != null && !room.roomName.trim().isEmpty()) {
                             roomName = room.roomName;
                         }
@@ -209,6 +218,7 @@ public class StudentWaitingActivity extends AppCompatActivity {
             Class<?> clazz = Class.forName("com.example.azotamini.examroom.StudentExamRoomActivity");
             Intent intent = new Intent(this, clazz);
             intent.putExtra("EXTRA_EXAM_ID", examId);
+            intent.putExtra("EXTRA_ROOM_ID", roomId);
             intent.putExtra("EXTRA_EXAM_TITLE", examTitle);
             intent.putExtra("EXTRA_ROOM_NAME", roomName != null ? roomName : examTitle);
             intent.putExtra("ROOM_NAME", roomName != null ? roomName : examTitle);
@@ -216,6 +226,7 @@ public class StudentWaitingActivity extends AppCompatActivity {
             intent.putExtra("EXTRA_SHUFFLE_QUESTIONS", shuffleQuestions);
             intent.putExtra("EXTRA_SHUFFLE_OPTIONS", shuffleOptions);
             intent.putExtra("EXTRA_ROOM_CODE", roomCode);
+            intent.putExtra("ALLOW_VIEW_ANSWERS", allowViewAnswers);
             startActivity(intent);
             finish();
         } catch (ClassNotFoundException e) {

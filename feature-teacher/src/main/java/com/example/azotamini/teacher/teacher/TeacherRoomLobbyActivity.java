@@ -328,12 +328,13 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
                     .setNegativeButton("Hủy", null)
                     .setPositiveButton("Lưu", (dialog, which) -> {
                         String durStr = etDuration.getText().toString().trim();
-                        if (durStr.isEmpty()) return;
-                        int dur = Integer.parseInt(durStr);
+                        int dur = ExamDuration.parseMinutes(durStr);
                         if (dur > 0) {
                             durationMinutes = dur;
                             binding.teacherTvDuration.setText(dur + " phút");
                             updateExamConfig();
+                        } else {
+                            Toast.makeText(this, "Thời gian phải là số phút nguyên dương hợp lệ", Toast.LENGTH_SHORT).show();
                         }
                     })
                     .show();
@@ -487,7 +488,7 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
         api.getRoomParticipants("eq." + examId, "eq." + examCode, "joined_at.asc").enqueue(new Callback<List<RoomParticipant>>() {
             @Override
             public void onResponse(Call<List<RoomParticipant>> call, Response<List<RoomParticipant>> responseP) {
-                if (!responseP.isSuccessful()) {
+                if (!responseP.isSuccessful() || responseP.body() == null) {
                     handleEndRoomError(responseP);
                     return;
                 }
@@ -496,11 +497,17 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
                 api.getSubmissionsByRoom("eq." + examId, "eq." + examCode).enqueue(new Callback<List<Submission>>() {
                     @Override
                     public void onResponse(Call<List<Submission>> call2, Response<List<Submission>> responseS) {
-                        if (!responseS.isSuccessful()) {
+                        if (!responseS.isSuccessful() || responseS.body() == null) {
                             handleEndRoomError(responseS);
                             return;
                         }
-                        List<Submission> submissions = responseS.body() != null ? responseS.body() : new ArrayList<>();
+                        List<Submission> submissions = responseS.body();
+                        for (Submission submission : submissions) {
+                            if ("IN_PROGRESS".equals(submission.status)) {
+                                retryEndRoom("Có bài đang lưu đáp án. Hãy đợi sinh viên nộp xong rồi thử lại.");
+                                return;
+                            }
+                        }
                         saveSessionAndClose(participants, submissions, true);
                     }
 
@@ -588,6 +595,10 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
             public void onResponse(Call<List<ExamRoomSession>> call, Response<List<ExamRoomSession>> response) {
                 if (response.isSuccessful() && response.body() != null && !response.body().isEmpty()) {
                     String sessionId = response.body().get(0).id;
+                    if (sessionId == null || sessionId.isEmpty()) {
+                        retryEndRoom("Chưa nhận được mã báo cáo. Hãy thử lại.");
+                        return;
+                    }
                     saveStudentSnapshots(sessionId, participants, submissions, isOpenResult);
                 } else {
                     handleEndRoomError(response);
@@ -666,12 +677,28 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
             api.upsertExamRoomResultStudents("session_id,student_id", studentDataList).enqueue(new Callback<List<com.example.azotamini.core.model.ExamRoomResultStudent>>() {
                 @Override
                 public void onResponse(Call<List<com.example.azotamini.core.model.ExamRoomResultStudent>> call, Response<List<com.example.azotamini.core.model.ExamRoomResultStudent>> response) {
+                    if (!response.isSuccessful()) {
+                        handleEndRoomError(response);
+                        return;
+                    }
+                    Set<String> saved = new HashSet<>();
+                    if (response.body() != null) {
+                        for (com.example.azotamini.core.model.ExamRoomResultStudent row : response.body()) {
+                            if (row != null && sessionId.equals(row.sessionId)) saved.add(row.studentId);
+                        }
+                    }
+                    for (Map<String, Object> student : studentDataList) {
+                        if (!saved.contains(student.get("student_id"))) {
+                            retryEndRoom("Chưa lưu đủ kết quả sinh viên. Phòng được giữ lại để thử lại.");
+                            return;
+                        }
+                    }
                     deleteRoomAndFinish(sessionId, isOpenResult);
                 }
 
                 @Override
                 public void onFailure(Call<List<com.example.azotamini.core.model.ExamRoomResultStudent>> call, Throwable t) {
-                    deleteRoomAndFinish(sessionId, isOpenResult);
+                    handleEndRoomNetworkError(t);
                 }
             });
         } else {
@@ -681,21 +708,28 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
 
     private void deleteRoomAndFinish(String sessionId, boolean isOpenResult) {
         if (roomId == null || roomId.trim().isEmpty()) {
-            finishAndOpenResult(sessionId, isOpenResult);
+            retryEndRoom("Không xác định được phòng cần đóng. Hãy tải lại phòng.");
             return;
         }
-
         api.deleteExamRoom("eq." + roomId).enqueue(new Callback<Void>() {
             @Override
             public void onResponse(Call<Void> call, Response<Void> response) {
-                finishAndOpenResult(sessionId, isOpenResult);
+                if (response.isSuccessful()) finishAndOpenResult(sessionId, isOpenResult);
+                else handleEndRoomError(response);
             }
 
             @Override
             public void onFailure(Call<Void> call, Throwable t) {
-                finishAndOpenResult(sessionId, isOpenResult);
+                handleEndRoomNetworkError(t);
             }
         });
+    }
+
+    private void retryEndRoom(String message) {
+        if (isFinishing() || isDestroyed()) return;
+        binding.teacherBtnEndRoom.setEnabled(true);
+        binding.teacherBtnEndRoom.setText("Thử kết thúc lại");
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     private void finishAndOpenResult(String sessionId, boolean isOpenResult) {
@@ -720,6 +754,11 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
     }
 
     private void handleEndRoomError(Response<?> response) {
+        if (isFinishing() || isDestroyed()) return;
+        if (response.isSuccessful()) {
+            retryEndRoom("Máy chủ chưa xác nhận đầy đủ dữ liệu. Hãy thử lại.");
+            return;
+        }
         binding.teacherBtnEndRoom.setEnabled(true);
         binding.teacherBtnEndRoom.setText("Kết thúc phòng thi");
         if (response.code() == 401) {
@@ -744,9 +783,7 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
     }
 
     private void handleEndRoomNetworkError(Throwable t) {
-        binding.teacherBtnEndRoom.setEnabled(true);
-        binding.teacherBtnEndRoom.setText("Kết thúc phòng thi");
-        Toast.makeText(this, "Lỗi kết nối mạng: " + t.getMessage(), Toast.LENGTH_SHORT).show();
+        retryEndRoom("Kết nối bị gián đoạn. Hãy kiểm tra trạng thái phòng và thử lại.");
     }
 
     private void setupRecyclerView() {

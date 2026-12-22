@@ -2,6 +2,7 @@ package com.example.azotamini;
 
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.closeSoftKeyboard;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
@@ -52,7 +53,7 @@ public class PdfImportKeyTest {
     @Test
     public void enteringKeyContinuesWithoutSavingItAcrossScreens() {
         try (ActivityScenario<TeacherImportPdfActivity> ignored = openImport()) {
-            onView(withId(R.id.teacher_key_input)).perform(replaceText("test-only-key-for-local-ui-checks"));
+            onView(withId(R.id.teacher_key_input)).perform(replaceText("test-only-key-for-local-ui-checks"), closeSoftKeyboard());
             onView(withText("Quét PDF")).perform(click());
             onView(withId(R.id.teacher_key_input)).check(doesNotExist());
         }

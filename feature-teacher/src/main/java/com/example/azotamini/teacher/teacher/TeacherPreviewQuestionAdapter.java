@@ -1,12 +1,11 @@
 package com.example.azotamini.teacher.teacher;
 
-import android.graphics.Color;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
-import android.widget.LinearLayout;
-import android.widget.TextView;
+import android.view.View;
+import android.widget.RadioButton;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
@@ -14,6 +13,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.azotamini.teacher.R;
 import com.example.azotamini.teacher.ai.ParsedOption;
 import com.example.azotamini.teacher.ai.ParsedQuestion;
+import com.example.azotamini.teacher.databinding.TeacherItemPreviewOptionBinding;
 import com.example.azotamini.teacher.databinding.TeacherItemPreviewQuestionBinding;
 
 import java.util.List;
@@ -44,31 +44,39 @@ public class TeacherPreviewQuestionAdapter extends RecyclerView.Adapter<TeacherP
     }
 
     @Override
+    public void onViewRecycled(@NonNull ViewHolder holder) {
+        holder.boundQuestion = null;
+        super.onViewRecycled(holder);
+    }
+
+    @Override
     public int getItemCount() {
         return questions.size();
     }
 
     class ViewHolder extends RecyclerView.ViewHolder {
         private final TeacherItemPreviewQuestionBinding binding;
+        private ParsedQuestion boundQuestion;
 
         public ViewHolder(@NonNull TeacherItemPreviewQuestionBinding binding) {
             super(binding.getRoot());
             this.binding = binding;
-        }
-
-        public void bind(ParsedQuestion question, int position) {
-            binding.teacherTvQLabel.setText("Câu " + (position + 1));
-            
-            // Allow editing content slightly if AI made a typo
-            binding.teacherEtQContent.setText(question.content);
             binding.teacherEtQContent.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                 @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
                 @Override
-                public void afterTextChanged(Editable s) {
-                    question.content = s.toString();
+                public void afterTextChanged(Editable text) {
+                    if (boundQuestion != null) boundQuestion.content = text.toString();
                 }
             });
+        }
+
+        public void bind(ParsedQuestion question, int position) {
+            binding.teacherTvQLabel.setText("Câu " + (position + 1));
+            // setText fires the watcher even when RecyclerView rebinds without recycling.
+            boundQuestion = null;
+            binding.teacherEtQContent.setText(question.content);
+            boundQuestion = question;
 
             binding.teacherIvDelete.setOnClickListener(v -> {
                 if (listener != null) listener.onDeleteClick(question);
@@ -79,43 +87,42 @@ public class TeacherPreviewQuestionAdapter extends RecyclerView.Adapter<TeacherP
 
         private void renderOptions(ParsedQuestion question) {
             binding.teacherLlOptions.removeAllViews();
-            if (question.options != null) {
-                String[] labels = {"A", "B", "C", "D", "E", "F"};
-                for (int i = 0; i < question.options.size(); i++) {
-                    int optIndex = i;
-                    ParsedOption opt = question.options.get(i);
-                    TextView tv = new TextView(binding.getRoot().getContext());
-                    String prefix = (i < labels.length) ? labels[i] : "?";
-                    tv.setText(prefix + ". " + opt.content);
-                    
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    lp.setMargins(0, 0, 0, 16);
-                    tv.setLayoutParams(lp);
-                    
-                    float density = binding.getRoot().getContext().getResources().getDisplayMetrics().density;
-                    int padH = (int)(12 * density);
-                    int padV = (int)(10 * density);
-                    tv.setPadding(padH, padV, padH, padV);
-                    
-                    if (opt.isCorrect != null && opt.isCorrect) {
-                        tv.setTextColor(Color.parseColor("#15803D")); // teacher_badge_open_text
-                        tv.setTypeface(null, android.graphics.Typeface.BOLD);
-                        tv.setBackgroundResource(R.drawable.teacher_bg_correct_option);
-                    } else {
-                        tv.setTextColor(Color.parseColor("#111827")); // core_text_primary
-                        tv.setTypeface(null, android.graphics.Typeface.NORMAL);
-                        tv.setBackgroundResource(R.drawable.teacher_bg_default_option);
+            if (question.options == null) return;
+            LayoutInflater inflater = LayoutInflater.from(binding.getRoot().getContext());
+            for (int i = 0; i < question.options.size(); i++) {
+                ParsedOption option = question.options.get(i);
+                TeacherItemPreviewOptionBinding row = TeacherItemPreviewOptionBinding.inflate(
+                        inflater, binding.teacherLlOptions, false);
+                String label = i < 26 ? String.valueOf((char) ('A' + i)) : String.valueOf(i + 1);
+                row.teacherOptionCorrect.setText(label);
+                row.teacherOptionCorrect.setContentDescription("Chọn " + label + " làm đáp án đúng");
+                row.teacherOptionText.setHint("Phương án " + label);
+                row.teacherOptionText.setText(option.content);
+                row.teacherOptionText.addTextChangedListener(new TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                    @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                    @Override public void afterTextChanged(Editable value) {
+                        if (boundQuestion == question) option.content = value.toString();
                     }
-                    
-                    // Click to change correct option
-                    tv.setOnClickListener(v -> {
-                        for (ParsedOption o : question.options) o.isCorrect = false;
-                        opt.isCorrect = true;
-                        renderOptions(question); // Re-render to update UI
-                    });
-                    
-                    binding.teacherLlOptions.addView(tv);
-                }
+                });
+                row.teacherOptionCorrect.setOnClickListener(v -> {
+                    if (boundQuestion != question) return;
+                    for (ParsedOption other : question.options) other.isCorrect = other == option;
+                    updateCorrectOption(question);
+                });
+                binding.teacherLlOptions.addView(row.getRoot());
+            }
+            updateCorrectOption(question);
+        }
+
+        private void updateCorrectOption(ParsedQuestion question) {
+            for (int i = 0; i < question.options.size(); i++) {
+                View row = binding.teacherLlOptions.getChildAt(i);
+                boolean correct = Boolean.TRUE.equals(question.options.get(i).isCorrect);
+                RadioButton button = row.findViewById(R.id.teacher_option_correct);
+                button.setChecked(correct);
+                row.setBackgroundResource(correct ? R.drawable.teacher_bg_correct_option
+                        : R.drawable.teacher_bg_default_option);
             }
         }
     }

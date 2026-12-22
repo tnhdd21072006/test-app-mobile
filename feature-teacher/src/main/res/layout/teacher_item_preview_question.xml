@@ -39,6 +39,7 @@
 
             <ImageView
                 android:id="@+id/teacher_iv_delete"
+                android:contentDescription="Xóa câu hỏi"
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/teacher_ic_delete"
@@ -48,6 +49,8 @@
 
         <EditText
             android:id="@+id/teacher_et_q_content"
+            android:saveEnabled="false"
+            android:hint="Nhập câu hỏi"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textSize="15sp"
@@ -59,7 +62,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Bấm vào đáp án để chọn là đáp án đúng"
+            android:text="Chạm vào chữ để sửa. Chọn nút tròn ở đáp án đúng."
             android:textSize="12sp"
             android:textColor="@color/core_text_secondary"
             android:layout_marginBottom="8dp"/>

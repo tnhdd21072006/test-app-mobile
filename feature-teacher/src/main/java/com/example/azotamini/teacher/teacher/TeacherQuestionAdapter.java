@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.azotamini.core.model.Option;
 import com.example.azotamini.core.model.Question;
+import com.example.azotamini.core.utils.QuestionText;
 import com.example.azotamini.teacher.databinding.TeacherItemQuestionBinding;
 
 import java.util.List;
@@ -59,7 +60,7 @@ public class TeacherQuestionAdapter extends RecyclerView.Adapter<TeacherQuestion
 
         public void bind(Question question, int position) {
             binding.teacherTvQLabel.setText("Câu " + (position + 1));
-            binding.teacherTvQContent.setText(question.content);
+            binding.teacherTvQContent.setText(QuestionText.withoutNumber(question.content));
 
             binding.teacherIvDelete.setVisibility(isDraft ? View.VISIBLE : View.GONE);
             binding.teacherIvEdit.setVisibility(isDraft ? View.VISIBLE : View.GONE);

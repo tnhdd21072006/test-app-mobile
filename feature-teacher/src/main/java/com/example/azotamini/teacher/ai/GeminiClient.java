@@ -172,6 +172,7 @@ public class GeminiClient {
                                 List<ParsedQuestion> parsed = new Gson().fromJson(jsonString, listType);
 
                                 if (parsed != null && !parsed.isEmpty()) {
+                                    PdfQuestions.prepare(parsed);
                                     mainHandler.post(() -> callback.onSuccess(parsed));
                                     return;
                                 } else {
@@ -406,7 +407,14 @@ public class GeminiClient {
         parts.add(inlineDataPart);
 
         JsonObject textPart = new JsonObject();
-        textPart.addProperty("text", "Trích xuất câu hỏi trắc nghiệm, mỗi câu hỏi phải có ĐÚNG 4 đáp án A/B/C/D đi kèm và đáp án đúng theo JSON schema. Tuyệt đối KHÔNG tráo đổi đáp án giữa các câu hỏi với nhau. Bỏ tiền tố A/B/C/D ở phương án.");
+        textPart.addProperty("text", "Trích xuất trắc nghiệm theo thứ tự trong PDF. "
+                + "Mỗi phần tử gồm nguyên văn một câu hỏi và đúng 4 phương án A/B/C/D của chính câu đó. "
+                + "Đọc hết một câu trước khi sang câu tiếp theo, kể cả khi chuyển trang hoặc đổi cột. "
+                + "Đối chiếu bảng đáp án theo số câu gốc, không theo vị trí trong danh sách. "
+                + "Nếu đề không ghi đáp án đúng, để tất cả is_correct là false để giáo viên chọn. "
+                + "Nếu thiếu phương án, giữ đúng vị trí A/B/C/D với nội dung trống, không tự bịa. "
+                + "Không lấy phương án từ câu khác. Giữ nguyên ký hiệu, dấu và công thức. "
+                + "Bỏ nhãn số câu ở đầu câu hỏi và nhãn A/B/C/D ở đầu phương án. Giữ nguyên số liệu trong đề.");
         parts.add(textPart);
 
         contentObj.add("parts", parts);

@@ -81,9 +81,9 @@ public class TeacherCreateExamActivity extends AppCompatActivity {
             return;
         }
 
-        int duration = Integer.parseInt(durationStr);
+        int duration = ExamDuration.parseMinutes(durationStr);
         if (duration <= 0) {
-            Toast.makeText(this, "Thời gian phải lớn hơn 0", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Thời gian phải là số phút nguyên dương hợp lệ", Toast.LENGTH_SHORT).show();
             return;
         }
 

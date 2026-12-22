@@ -14,6 +14,7 @@ import com.example.azotamini.core.model.ExamRoom;
 import com.example.azotamini.core.model.RoomParticipant;
 import com.example.azotamini.core.model.Submission;
 import com.example.azotamini.core.network.RetrofitClient;
+import com.example.azotamini.core.session.ExamDraftStore;
 import com.example.azotamini.core.session.SessionManager;
 import com.example.azotamini.core.session.SingleSessionGuard;
 import com.example.azotamini.core.ui.EdgeToEdgeHelper;
@@ -313,6 +314,15 @@ public class StudentHomeActivity extends AppCompatActivity {
         loadUserProfile();
         setJoinLoading(false);
         loadHistory();
+        String code = new ExamDraftStore(this, sessionManager.getUserId()).lastRoomCode();
+        if (code != null) {
+            com.google.android.material.snackbar.Snackbar.make(binding.getRoot(),
+                    "Có bài chưa nộp ở phòng " + code, com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                    .setAction("Tiếp tục", v -> {
+                        binding.etRoomCode.setText(code);
+                        joinRoom();
+                    }).show();
+        }
     }
 
     @Override
@@ -390,6 +400,7 @@ public class StudentHomeActivity extends AppCompatActivity {
                     if (list != null && !list.isEmpty()) {
                         ExamRoom room = list.get(0);
                         if ("CLOSED".equalsIgnoreCase(room.status)) {
+                            new ExamDraftStore(StudentHomeActivity.this, studentId).forgetClosedRoom(code);
                             setJoinLoading(false);
                             binding.etRoomCode.setError("Phòng thi đã kết thúc.");
                             return;
@@ -398,6 +409,7 @@ public class StudentHomeActivity extends AppCompatActivity {
                         fetchExamDetailsAndCheckSubmission(room, code, studentId);
                     } else {
                         setJoinLoading(false);
+                        if (list != null) new ExamDraftStore(StudentHomeActivity.this, studentId).forgetClosedRoom(code);
                         binding.etRoomCode.setError("Mã phòng không tồn tại hoặc đã kết thúc.");
                     }
                 } else {
@@ -443,7 +455,12 @@ public class StudentHomeActivity extends AppCompatActivity {
                     List<Submission> list = response.body();
                     if (list != null && !list.isEmpty()) {
                         Submission s = list.get(0);
+                        if ("IN_PROGRESS".equals(s.status) && s.id != null && s.submittedAt != null) {
+                            openExamRoom(room, examTitle, s.id);
+                            return;
+                        }
                         if ("SUBMITTED".equals(s.status) || "GRADED".equals(s.status)) {
+                            new ExamDraftStore(StudentHomeActivity.this, studentId).clear(room.id, room.examId, code);
                             setJoinLoading(false);
                             Toast.makeText(StudentHomeActivity.this, "Bạn đã nộp bài thi này rồi.", Toast.LENGTH_LONG).show();
                             return;
@@ -595,6 +612,10 @@ public class StudentHomeActivity extends AppCompatActivity {
     }
 
     private void openExamRoom(ExamRoom room, String examTitle) {
+        openExamRoom(room, examTitle, null);
+    }
+
+    private void openExamRoom(ExamRoom room, String examTitle, String pendingSubmissionId) {
         setJoinLoading(false);
         String roomTitle = room.roomName != null && !room.roomName.trim().isEmpty() ? room.roomName : examTitle;
         try {
@@ -610,6 +631,7 @@ public class StudentHomeActivity extends AppCompatActivity {
             intent.putExtra("EXTRA_SHUFFLE_QUESTIONS", room.shuffleQuestions);
             intent.putExtra("EXTRA_SHUFFLE_OPTIONS", room.shuffleOptions);
             intent.putExtra("EXTRA_ROOM_CODE", room.roomCode);
+            if (pendingSubmissionId != null) intent.putExtra("PENDING_SUBMISSION_ID", pendingSubmissionId);
             intent.putExtra("ALLOW_VIEW_ANSWERS", room.allowViewAnswers);
             startActivity(intent);
         } catch (ClassNotFoundException e) {
