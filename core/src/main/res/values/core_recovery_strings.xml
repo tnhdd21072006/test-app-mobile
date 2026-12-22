@@ -1,0 +1,31 @@
+<resources>
+    <string name="core_forgot_password">Quên mật khẩu?</string>
+    <string name="core_recovery_title">Quên mật khẩu</string>
+    <string name="core_recovery_intro">Nhập email đã đăng ký để nhận mã xác minh.</string>
+    <string name="core_recovery_email">Email</string>
+    <string name="core_recovery_send">Gửi mã xác minh</string>
+    <string name="core_recovery_code_title">Xác minh email</string>
+    <string name="core_recovery_sent">Nếu có tài khoản với email %1$s, bạn sẽ nhận được mã xác minh. Hãy kiểm tra cả thư rác.</string>
+    <string name="core_recovery_code">Mã xác minh</string>
+    <string name="core_recovery_verify">Xác minh</string>
+    <string name="core_recovery_resend">Gửi lại mã</string>
+    <string name="core_recovery_resent">Đã yêu cầu gửi lại mã. Hãy dùng mã mới nhất.</string>
+    <string name="core_recovery_change_email">Đổi email</string>
+    <string name="core_recovery_reset">Đặt lại mật khẩu</string>
+    <string name="core_recovery_password_hint">Dùng ít nhất 6 ký tự, không có khoảng trắng ở đầu hoặc cuối.</string>
+    <string name="core_recovery_password">Mật khẩu mới</string>
+    <string name="core_recovery_confirm">Xác nhận mật khẩu mới</string>
+    <string name="core_recovery_save">Lưu mật khẩu mới</string>
+    <string name="core_recovery_back">Quay lại đăng nhập</string>
+    <string name="core_recovery_success">Đã đổi mật khẩu. Hãy đăng nhập bằng mật khẩu mới.</string>
+    <string name="core_recovery_invalid_email">Vui lòng nhập email hợp lệ.</string>
+    <string name="core_recovery_invalid_code">Vui lòng nhập mã số trong email.</string>
+    <string name="core_recovery_invalid_password">Mật khẩu cần ít nhất 6 ký tự và không được bắt đầu hoặc kết thúc bằng khoảng trắng.</string>
+    <string name="core_recovery_mismatch">Mật khẩu xác nhận không khớp.</string>
+    <string name="core_recovery_expired">Mã không đúng hoặc đã hết hạn. Hãy thử lại hoặc yêu cầu mã mới.</string>
+    <string name="core_recovery_session_expired">Phiên xác minh đã hết hạn. Hãy yêu cầu mã mới.</string>
+    <string name="core_recovery_rate_limit">Đã có quá nhiều yêu cầu. Vui lòng đợi một lúc rồi thử lại.</string>
+    <string name="core_recovery_rejected">Hãy chọn mật khẩu mạnh hơn và khác mật khẩu cũ.</string>
+    <string name="core_recovery_network">Không thể kết nối. Hãy kiểm tra mạng rồi thử lại.</string>
+    <string name="core_recovery_error">Không thể hoàn tất yêu cầu. Vui lòng thử lại sau.</string>
+</resources>

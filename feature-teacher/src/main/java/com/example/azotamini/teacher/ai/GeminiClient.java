@@ -4,7 +4,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
-import com.example.azotamini.teacher.BuildConfig;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -26,9 +25,7 @@ import java.util.regex.Pattern;
 
 import okhttp3.OkHttpClient;
 import okhttp3.ResponseBody;
-import okhttp3.logging.HttpLoggingInterceptor;
 import retrofit2.Call;
-import retrofit2.Callback;
 import retrofit2.Response;
 import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
@@ -36,7 +33,6 @@ import retrofit2.converter.gson.GsonConverterFactory;
 public class GeminiClient {
     private static GeminiClient instance;
     private final GeminiApiService apiService;
-    private final String apiKey;
 
     private static final String[] PRIMARY_MODELS = {
             "gemini-3.5-flash-lite",
@@ -60,13 +56,8 @@ public class GeminiClient {
     }
 
     private GeminiClient() {
-        this.apiKey = BuildConfig.GEMINI_API_KEY;
-
-        HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
-        logging.setLevel(HttpLoggingInterceptor.Level.BASIC);
-
         OkHttpClient client = new OkHttpClient.Builder()
-                .addInterceptor(logging)
+                .followRedirects(false)
                 .connectTimeout(120, TimeUnit.SECONDS)
                 .readTimeout(120, TimeUnit.SECONDS)
                 .writeTimeout(120, TimeUnit.SECONDS)
@@ -90,23 +81,9 @@ public class GeminiClient {
         return instance;
     }
 
-    public void extractQuestionsFromPdfBase64(String base64Pdf, Callback<JsonObject> callback) {
-        AtomicBoolean cancelled = new AtomicBoolean(false);
-        AtomicReference<Call<?>> activeCallRef = new AtomicReference<>();
-        extractQuestionsFromPdfBase64(base64Pdf, cancelled, activeCallRef, new ExtractionCallback() {
-            @Override
-            public void onStatusUpdate(String statusText) {}
-
-            @Override
-            public void onSuccess(List<ParsedQuestion> questions) {}
-
-            @Override
-            public void onError(List<String> modelErrors, boolean isApiKeyError) {}
-        });
-    }
-
     public void extractQuestionsFromPdfBase64(
             String base64Pdf,
+            String apiKey,
             AtomicBoolean cancelled,
             AtomicReference<Call<?>> activeCallRef,
             ExtractionCallback callback
@@ -115,7 +92,7 @@ public class GeminiClient {
         Handler mainHandler = new Handler(Looper.getMainLooper());
 
         if (apiKeySafely.isEmpty()) {
-            mainHandler.post(() -> callback.onError(Collections.singletonList("Thiếu GEMINI_API_KEY trong local.properties"), true));
+            mainHandler.post(() -> callback.onError(Collections.singletonList("Chưa nhập khóa Gemini API."), true));
             return;
         }
 
@@ -124,7 +101,13 @@ public class GeminiClient {
 
             mainHandler.post(() -> callback.onStatusUpdate("Đang kiểm tra các model AI khả dụng..."));
 
-            List<String> modelList = fetchAvailableModels(apiKeySafely);
+            List<String> modelList;
+            try {
+                modelList = fetchAvailableModels(apiKeySafely);
+            } catch (KeyRejectedException e) {
+                if (!cancelled.get()) mainHandler.post(() -> callback.onError(Collections.emptyList(), true));
+                return;
+            }
             List<String> modelErrors = new ArrayList<>();
             int total = modelList.size();
 
@@ -201,15 +184,8 @@ public class GeminiClient {
                             }
                         } else {
                             int code = response.code();
-                            String errorBodyStr = "";
-                            try (ResponseBody eb = response.errorBody()) {
-                                if (eb != null) {
-                                    errorBodyStr = eb.string();
-                                }
-                            } catch (Exception ignored) {}
-
-                            if (code == 401 || (errorBodyStr != null && errorBodyStr.contains("API_KEY_INVALID"))) {
-                                modelErrors.add(model + ": HTTP 401 (API Key không hợp lệ)");
+                            if (isKeyRejected(response)) {
+                                modelErrors.add(model + ": HTTP " + code + " (Kiểm tra khóa Gemini API)");
                                 mainHandler.post(() -> callback.onError(modelErrors, true));
                                 return;
                             }
@@ -251,7 +227,18 @@ public class GeminiClient {
         }).start();
     }
 
-    private List<String> fetchAvailableModels(String apiKeySafely) {
+    private static final class KeyRejectedException extends Exception {}
+
+    private static boolean isKeyRejected(Response<?> response) {
+        try (ResponseBody body = response.errorBody()) {
+            if (response.code() == 401 || response.code() == 403) return true;
+            return response.code() == 400 && body != null && body.string().contains("API_KEY_");
+        } catch (java.io.IOException ignored) {
+            return false;
+        }
+    }
+
+    private List<String> fetchAvailableModels(String apiKeySafely) throws KeyRejectedException {
         List<String> rawModels = new ArrayList<>();
         String pageToken = null;
 
@@ -316,12 +303,15 @@ public class GeminiClient {
                         pageToken = null;
                     }
                 } else {
+                    if (isKeyRejected(response)) throw new KeyRejectedException();
                     Log.w("GeminiClient", "getModels call returned HTTP " + response.code());
                     break;
                 }
             } while (pageToken != null);
+        } catch (KeyRejectedException e) {
+            throw e;
         } catch (Exception e) {
-            Log.w("GeminiClient", "Failed to fetch models: " + e.getMessage());
+            Log.w("GeminiClient", "Failed to fetch models");
         }
 
         if (rawModels.isEmpty()) {

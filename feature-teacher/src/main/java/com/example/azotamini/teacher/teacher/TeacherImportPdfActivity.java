@@ -1,5 +1,7 @@
 package com.example.azotamini.teacher.teacher;
 
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -30,6 +32,7 @@ import com.example.azotamini.teacher.ai.GeminiClient;
 import com.example.azotamini.teacher.ai.ParsedOption;
 import com.example.azotamini.teacher.ai.ParsedQuestion;
 import com.example.azotamini.teacher.databinding.TeacherActivityImportPdfBinding;
+import com.example.azotamini.teacher.databinding.TeacherDialogGeminiKeyBinding;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.io.ByteArrayOutputStream;
@@ -53,6 +56,8 @@ public class TeacherImportPdfActivity extends AppCompatActivity {
     private TeacherPreviewQuestionAdapter adapter;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
+    private String geminiKey = BuildConfig.GEMINI_API_KEY.trim();
+    private AlertDialog keyDialog;
     private AlertDialog loadingDialog;
     private TextView tvLoadingStatus;
     private final AtomicBoolean isCancelled = new AtomicBoolean(false);
@@ -100,15 +105,60 @@ public class TeacherImportPdfActivity extends AppCompatActivity {
         }
     }
 
+    private void promptForKey(Uri uri, boolean rejected) {
+        if (isFinishing() || isDestroyed()) return;
+        TeacherDialogGeminiKeyBinding form = TeacherDialogGeminiKeyBinding.inflate(getLayoutInflater());
+        if (rejected) {
+            form.teacherKeyDescription.setText("Google từ chối khóa hoặc quyền truy cập Gemini. Kiểm tra quyền trong Google AI Studio hoặc nhập khóa khác để thử lại với PDF vừa chọn.");
+        }
+        form.teacherGetKey.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")));
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(this, "Mở aistudio.google.com/apikey bằng trình duyệt để lấy khóa.", Toast.LENGTH_LONG).show();
+            }
+        });
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle("Khóa Gemini để quét PDF")
+                .setView(form.getRoot())
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton("Quét PDF", null)
+                .create();
+        keyDialog = dialog;
+        dialog.setOnDismissListener(d -> {
+            form.teacherKeyInput.setText("");
+            keyDialog = null;
+        });
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String key = form.teacherKeyInput.getText().toString().trim();
+            if (!key.matches("[A-Za-z0-9._-]{20,}") || key.startsWith("sbp_") || key.startsWith("sb_")) {
+                form.teacherKeyLayout.setError("Hãy dán đầy đủ khóa Gemini từ Google AI Studio.");
+                return;
+            }
+            geminiKey = key;
+            dialog.dismiss();
+            processPdfUri(uri);
+        });
+        form.teacherKeyInput.setOnEditorActionListener((v, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return false;
+            return dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        });
+    }
+
     private void processPdfUri(Uri uri) {
+        if (geminiKey.isEmpty()) {
+            promptForKey(uri, false);
+            return;
+        }
         binding.teacherTvFileInfo.setText("Đang đọc file...");
         binding.teacherLlLoading.setVisibility(View.VISIBLE);
         binding.teacherRvPreview.setVisibility(View.GONE);
         binding.teacherLlBottomAction.setVisibility(View.GONE);
 
         executor.execute(() -> {
-            try {
-                InputStream is = getContentResolver().openInputStream(uri);
+            try (InputStream is = getContentResolver().openInputStream(uri)) {
+                if (is == null) throw new java.io.IOException("Không mở được PDF");
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 byte[] buffer = new byte[8192];
                 int bytesRead;
@@ -125,13 +175,12 @@ public class TeacherImportPdfActivity extends AppCompatActivity {
                         return;
                     }
                 }
-                is.close();
                 String base64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
                 
                 final int finalSize = totalSize;
                 runOnUiThread(() -> {
                     binding.teacherTvFileInfo.setText("Đã chọn file. Kích thước: " + (finalSize / 1024) + " KB");
-                    callGeminiAPI(base64);
+                    if (!isFinishing() && !isDestroyed()) callGeminiAPI(base64, uri);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -211,18 +260,11 @@ public class TeacherImportPdfActivity extends AppCompatActivity {
         Toast.makeText(this, "Đã hủy nhập từ PDF", Toast.LENGTH_SHORT).show();
     }
 
-    private void callGeminiAPI(String base64) {
-        String apiKey = BuildConfig.GEMINI_API_KEY;
-        if (apiKey == null || apiKey.trim().isEmpty()) {
-            binding.teacherLlLoading.setVisibility(View.GONE);
-            Toast.makeText(this, "Thiếu Gemini API Key trong local.properties", Toast.LENGTH_LONG).show();
-            return;
-        }
-
+    private void callGeminiAPI(String base64, Uri uri) {
         isCancelled.set(false);
         showLoadingDialog();
 
-        GeminiClient.getInstance().extractQuestionsFromPdfBase64(base64, isCancelled, activeCallRef, new GeminiClient.ExtractionCallback() {
+        GeminiClient.getInstance().extractQuestionsFromPdfBase64(base64, geminiKey, isCancelled, activeCallRef, new GeminiClient.ExtractionCallback() {
             @Override
             public void onStatusUpdate(String statusText) {
                 if (isFinishing() || isDestroyed() || isCancelled.get()) return;
@@ -256,11 +298,8 @@ public class TeacherImportPdfActivity extends AppCompatActivity {
                 binding.teacherLlLoading.setVisibility(View.GONE);
 
                 if (isApiKeyError) {
-                    new MaterialAlertDialogBuilder(TeacherImportPdfActivity.this)
-                            .setTitle("Lỗi API Key")
-                            .setMessage("API Key Gemini không hợp lệ hoặc thiếu trong local.properties.")
-                            .setPositiveButton("Đóng", null)
-                            .show();
+                    geminiKey = "";
+                    promptForKey(uri, true);
                 } else {
                     showErrorSummaryDialog(modelErrors);
                 }
@@ -409,7 +448,9 @@ public class TeacherImportPdfActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        cancelAiProcess();
+        if (keyDialog != null) keyDialog.dismiss();
+        geminiKey = "";
+        if (loadingDialog != null) cancelAiProcess();
         super.onDestroy();
         executor.shutdown();
     }

@@ -6,6 +6,8 @@ import android.text.TextUtils;
 import android.view.View;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.azotamini.core.databinding.CoreActivityLoginBinding;
@@ -66,6 +68,22 @@ public class LoginActivity extends AppCompatActivity {
             intent.putExtra("EXTRA_SELECTED_ROLE", selectedRole);
             startActivity(intent);
             finish();
+        });
+
+        ActivityResultLauncher<Intent> recovery = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), result -> {
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                        binding.etEmail.setText(result.getData().getStringExtra(ForgotPasswordActivity.EXTRA_EMAIL));
+                        binding.etPassword.setText("");
+                        binding.etPassword.requestFocus();
+                    }
+                });
+        binding.btnForgotPassword.setOnClickListener(v -> {
+            if (!binding.btnLogin.isEnabled()) return;
+            hideKeyboard();
+            Intent intent = new Intent(this, ForgotPasswordActivity.class);
+            intent.putExtra(ForgotPasswordActivity.EXTRA_EMAIL, binding.etEmail.getText().toString().trim());
+            recovery.launch(intent);
         });
 
         binding.btnLogin.setOnClickListener(v -> performLogin());
