@@ -22,7 +22,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.azotamini.core.model.Option;
 import com.example.azotamini.core.model.Question;
 import com.example.azotamini.core.model.Submission;
-import com.example.azotamini.core.model.SubmissionAnswer;
 import com.example.azotamini.core.network.RetrofitClient;
 import com.example.azotamini.core.network.SupabaseRestApi;
 import com.example.azotamini.core.utils.DateTimeUtils;
@@ -215,15 +214,7 @@ public class StudentExamRoomActivity extends AppCompatActivity {
         });
 
         sender.status.observe(this, this::onSubmissionStatus);
-        String pendingId = getIntent().getStringExtra("PENDING_SUBMISSION_ID");
-        if (pendingId != null) {
-            binding.examTvQContent.setText("Bài đã khóa. Đang hoàn tất nộp bài.");
-            binding.examBtnSubmit.setOnClickListener(v ->
-                    sender.resumePending(api, pendingId, examId, sessionManager.getUserId(), roomCode));
-            if (sender.status.getValue() == null) {
-                sender.resumePending(api, pendingId, examId, sessionManager.getUserId(), roomCode);
-            }
-        } else if (questionList.isEmpty()) loadQuestions();
+        if (questionList.isEmpty()) loadQuestions();
         else displayAttempt();
     }
 
@@ -244,7 +235,7 @@ public class StudentExamRoomActivity extends AppCompatActivity {
 
     private void loadQuestions() {
         binding.examLoading.setVisibility(View.VISIBLE);
-        questionRequest = api.getQuestionsWithOptions("eq." + examId);
+        questionRequest = api.studentExamQuestions(ExamSubmissionViewModel.room(roomId, examId, roomCode));
         questionRequest.enqueue(new Callback<List<Question>>() {
             @Override
             public void onResponse(Call<List<Question>> call, Response<List<Question>> response) {
@@ -330,6 +321,8 @@ public class StudentExamRoomActivity extends AppCompatActivity {
     private void updateQuestionUI() {
         if (questionList.isEmpty()) return;
 
+        binding.examCompletion.setMax(questionList.size());
+        binding.examCompletion.setProgressCompat(selectedOptions.size(), false);
         binding.examTvProgress.setText(String.format(java.util.Locale.US, "Đã làm: %d/%d", selectedOptions.size(), questionList.size()));
 
         saveDraft();
@@ -458,71 +451,10 @@ public class StudentExamRoomActivity extends AppCompatActivity {
         binding.examBtnSubmit.setEnabled(false);
         binding.examLoading.setVisibility(View.VISIBLE);
 
-        int correctCount = 0;
-        List<SubmissionAnswer> answers = new ArrayList<>();
-
-        for (Question q : questionList) {
-            String selectedId = selectedOptions.get(q.id);
-            boolean isCorrect = false;
-            if (selectedId != null && q.options != null) {
-                for (Option opt : q.options) {
-                    if (opt.id.equals(selectedId) && Boolean.TRUE.equals(opt.isCorrect)) {
-                        isCorrect = true;
-                        correctCount++;
-                        break;
-                    }
-                }
-            }
-
-            SubmissionAnswer ans = new SubmissionAnswer();
-            ans.questionId = q.id;
-            ans.selectedOptionId = selectedId;
-            ans.isFlagged = uncertainIds.contains(q.id);
-            ans.isCorrect = isCorrect;
-            answers.add(ans);
-        }
-
-        int total = questionList.size();
-        double score = total > 0 ? (correctCount * 10.0) / total : 0;
-        score = Math.round(score * 10.0) / 10.0;
-
-        String actualRoomName = (roomName != null && !roomName.trim().isEmpty()) ? roomName : (examTitle != null ? examTitle : "");
-
-        Submission sub = new Submission();
-        sub.examId = examId;
-        sub.studentId = sessionManager.getUserId();
-        sub.leaveCount = cheatCount;
-        sub.roomCode = roomCode;
-        sub.roomName = actualRoomName;
-        sub.status = "IN_PROGRESS";
-
-        sub.examTitleSnapshot = examTitle;
-        sub.roomNameSnapshot = actualRoomName;
-        sub.roomCodeSnapshot = roomCode;
-        sub.allowReviewSnapshot = allowViewAnswers;
-        sub.reviewSnapshot = com.example.azotamini.core.utils.SubmissionSnapshotHelper.buildReviewSnapshot(questionList, selectedOptions);
-
-        for (int i = 0; i < answers.size(); i++) {
-            sub.reviewSnapshot.get(i).getAsJsonObject().addProperty("is_flagged", answers.get(i).isFlagged);
-        }
-
-        if (examStartedAtUtc == null || examStartedAtUtc.isEmpty()) {
-            examStartedAtUtc = DateTimeUtils.nowUtcIso();
-        }
-        sub.startedAt = examStartedAtUtc;
-
-        if (progress.submittedAt == null) {
-            String now = DateTimeUtils.nowUtcIso();
-            progress.submittedAt = now.compareTo(examStartedAtUtc) < 0 ? examStartedAtUtc : now;
-        }
-        sub.submittedAt = progress.submittedAt;
+        if (progress.submittedAt == null) progress.submittedAt = DateTimeUtils.nowUtcIso();
         binding.examCbUncertain.setEnabled(false);
-
-        sub.score = score;
-        sub.totalCorrect = correctCount;
-        sub.totalQuestions = total;
-
-        sender.send(api, sub, answers, isAutoSubmitByKick ? kickDeviceLabel : null);
+        progress.violations = cheatCount;
+        sender.send(api, roomId, examId, roomCode, isAutoSubmitByKick ? kickDeviceLabel : null);
         saveDraft();
     }
 
@@ -534,7 +466,7 @@ public class StudentExamRoomActivity extends AppCompatActivity {
         isSubmitted = status == ExamSubmissionViewModel.Status.COMPLETE;
         binding.examBtnSubmit.setEnabled(failed);
         binding.examLoading.setVisibility(sending ? View.VISIBLE : View.GONE);
-        binding.examTvTimer.setText("Đã khóa");
+        binding.examTvTimer.setText(sending ? "Đang chấm" : "Đã khóa");
         if (sending) return;
         if (failed) {
             saveDraft();

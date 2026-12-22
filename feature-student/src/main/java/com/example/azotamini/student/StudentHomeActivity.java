@@ -448,17 +448,16 @@ public class StudentHomeActivity extends AppCompatActivity {
     }
 
     private void checkSubmissionAndParticipant(ExamRoom room, String examTitle, String code, String studentId) {
-        RetrofitClient.getInstance(this).getRestApi().getSubmission("eq." + room.examId, "eq." + studentId, "eq." + code).enqueue(new Callback<List<Submission>>() {
+        Map<String, String> filters = new HashMap<>();
+        filters.put("p_exam_id", room.examId);
+        filters.put("p_code", code);
+        RetrofitClient.getInstance(this).getRestApi().studentResults(filters).enqueue(new Callback<List<Submission>>() {
             @Override
             public void onResponse(Call<List<Submission>> call, Response<List<Submission>> response) {
                 if (response.isSuccessful()) {
                     List<Submission> list = response.body();
                     if (list != null && !list.isEmpty()) {
                         Submission s = list.get(0);
-                        if ("IN_PROGRESS".equals(s.status) && s.id != null && s.submittedAt != null) {
-                            openExamRoom(room, examTitle, s.id);
-                            return;
-                        }
                         if ("SUBMITTED".equals(s.status) || "GRADED".equals(s.status)) {
                             new ExamDraftStore(StudentHomeActivity.this, studentId).clear(room.id, room.examId, code);
                             setJoinLoading(false);
@@ -612,10 +611,6 @@ public class StudentHomeActivity extends AppCompatActivity {
     }
 
     private void openExamRoom(ExamRoom room, String examTitle) {
-        openExamRoom(room, examTitle, null);
-    }
-
-    private void openExamRoom(ExamRoom room, String examTitle, String pendingSubmissionId) {
         setJoinLoading(false);
         String roomTitle = room.roomName != null && !room.roomName.trim().isEmpty() ? room.roomName : examTitle;
         try {
@@ -631,7 +626,6 @@ public class StudentHomeActivity extends AppCompatActivity {
             intent.putExtra("EXTRA_SHUFFLE_QUESTIONS", room.shuffleQuestions);
             intent.putExtra("EXTRA_SHUFFLE_OPTIONS", room.shuffleOptions);
             intent.putExtra("EXTRA_ROOM_CODE", room.roomCode);
-            if (pendingSubmissionId != null) intent.putExtra("PENDING_SUBMISSION_ID", pendingSubmissionId);
             intent.putExtra("ALLOW_VIEW_ANSWERS", room.allowViewAnswers);
             startActivity(intent);
         } catch (ClassNotFoundException e) {
@@ -645,8 +639,7 @@ public class StudentHomeActivity extends AppCompatActivity {
 
     private void loadHistory() {
         binding.swipeRefresh.setRefreshing(true);
-        String studentId = sessionManager.getUserId();
-        RetrofitClient.getInstance(this).getRestApi().getStudentHistory("eq." + studentId).enqueue(new Callback<List<Submission>>() {
+        RetrofitClient.getInstance(this).getRestApi().studentResults(java.util.Collections.emptyMap()).enqueue(new Callback<List<Submission>>() {
             @Override
             public void onResponse(Call<List<Submission>> call, Response<List<Submission>> response) {
                 binding.swipeRefresh.setRefreshing(false);

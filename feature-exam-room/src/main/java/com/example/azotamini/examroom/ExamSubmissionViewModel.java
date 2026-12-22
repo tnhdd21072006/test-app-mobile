@@ -5,23 +5,17 @@ import androidx.lifecycle.ViewModel;
 
 import com.example.azotamini.core.model.Question;
 import com.example.azotamini.core.model.Submission;
-import com.example.azotamini.core.model.SubmissionAnswer;
 import com.example.azotamini.core.network.SupabaseRestApi;
-import com.example.azotamini.core.utils.DateTimeUtils;
-import com.google.gson.Gson;
-import com.google.gson.JsonParseException;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Objects;
-import java.util.function.Consumer;
+import java.util.Map;
 
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
-/** Retains the frozen attempt and the current write across Activity recreation. */
 public class ExamSubmissionViewModel extends ViewModel {
     enum Status { SENDING, FAILED, COMPLETE }
 
@@ -31,174 +25,67 @@ public class ExamSubmissionViewModel extends ViewModel {
     Submission submission;
     String kickLabel;
     String error;
-    private SupabaseRestApi api;
-    private List<SubmissionAnswer> answers;
-    private boolean answersSaved;
-    private boolean finalized;
-    private Call<?> active;
+    private Call<Submission> active;
 
-    void send(SupabaseRestApi service, Submission attempt, List<SubmissionAnswer> rows, String device) {
+    static Map<String, Object> room(String roomId, String examId, String code) {
+        Map<String, Object> request = new HashMap<>();
+        request.put("p_room_id", roomId);
+        request.put("p_exam_id", examId);
+        request.put("p_code", code);
+        return request;
+    }
+
+    static Map<String, Object> attempt(String roomId, String examId, String code,
+                                        List<Question> questions, ExamProgress progress) {
+        Map<String, Object> request = room(roomId, examId, code);
+        List<Map<String, Object>> answers = new ArrayList<>();
+        for (Question question : questions) {
+            Map<String, Object> answer = new HashMap<>();
+            answer.put("question_id", question.id);
+            answer.put("selected_option_id", progress.selections.get(question.id));
+            answer.put("is_flagged", progress.flags.contains(question.id));
+            answers.add(answer);
+        }
+        request.put("p_answers", answers);
+        request.put("p_leave_count", progress.violations);
+        return request;
+    }
+
+    void send(SupabaseRestApi api, String roomId, String examId, String code, String device) {
         if (active != null || status.getValue() == Status.COMPLETE) return;
-        api = service;
         kickLabel = device;
-        if (submission == null) {
-            submission = attempt;
-            answers = rows;
-        }
         status.setValue(Status.SENDING);
-        if (progress.submissionId != null) {
-            saveDetails();
-        } else if (progress.creationAttempted) {
-            // If the response was lost, the server may already have saved this submission.
-            request(api.getSubmission("eq." + submission.examId, "eq." + submission.studentId,
-                    "eq." + submission.roomCode), records -> {
-                if (records == null) {
-                    fail();
-                } else if (records.isEmpty()) {
-                    create();
-                } else {
-                    Submission previous = records.get(0);
-                    if (records.size() != 1 || previous == null || previous.startedAt == null ||
-                            !Objects.equals(DateTimeUtils.parseIsoToEpochMillis(previous.startedAt),
-                                    DateTimeUtils.parseIsoToEpochMillis(submission.startedAt))) {
-                        fail();
-                        return;
-                    }
-                    acceptId(previous);
-                }
-            });
-        } else {
-            create();
-        }
-    }
-
-    // A student reopening the room must finish the frozen submission, not start another exam.
-    void resumePending(SupabaseRestApi service, String id, String exam, String student, String room) {
-        if (active != null || status.getValue() == Status.COMPLETE) return;
-        api = service;
-        status.setValue(Status.SENDING);
-        request(api.getSubmission("eq." + exam, "eq." + student, "eq." + room), records -> {
-            Submission pending = records != null && records.size() == 1 ? records.get(0) : null;
-            if (pending == null || !id.equals(pending.id) || pending.score == null
-                    || pending.totalCorrect == null || pending.totalQuestions == null
-                    || pending.submittedAt == null || pending.reviewSnapshot == null
-                    || pending.reviewSnapshot.size() != pending.totalQuestions || pending.totalQuestions <= 0) {
-                fail();
-                return;
-            }
-            progress.submissionId = id;
-            progress.submittedAt = pending.submittedAt;
-            submission = pending;
-            if ("SUBMITTED".equals(pending.status)) {
-                finalized = true;
-                markParticipant();
-                return;
-            }
-            if (!"IN_PROGRESS".equals(pending.status)) {
-                fail();
-                return;
-            }
-            answers = new ArrayList<>();
-            Gson gson = new Gson();
-            try {
-                for (com.google.gson.JsonElement item : pending.reviewSnapshot) {
-                    SubmissionAnswer answer = gson.fromJson(item, SubmissionAnswer.class);
-                    if (answer == null || answer.questionId == null || answer.isCorrect == null) {
-                        fail();
-                        return;
-                    }
-                    answers.add(answer);
-                }
-            } catch (JsonParseException invalid) {
-                fail();
-                return;
-            }
-            saveDetails();
-        });
-    }
-
-    private void create() {
-        progress.creationAttempted = true;
-        request(api.createSubmission("return=representation", submission), records -> {
-            if (records == null || records.size() != 1) fail();
-            else acceptId(records.get(0));
-        });
-    }
-
-    private void acceptId(Submission created) {
-        if (created == null || created.id == null || created.id.isEmpty()) {
-            fail();
-            return;
-        }
-        progress.submissionId = created.id;
-        saveDetails();
-    }
-
-    private void saveDetails() {
-        if (answersSaved) {
-            finalizeSubmission();
-            return;
-        }
-        for (SubmissionAnswer answer : answers) answer.submissionId = progress.submissionId;
-        request(api.upsertSubmissionAnswers("resolution=merge-duplicates,return=representation",
-                "submission_id,question_id", answers), saved -> {
-            if (saved == null || saved.size() != answers.size()) {
-                fail();
-                return;
-            }
-            answersSaved = true;
-            finalizeSubmission();
-        });
-    }
-
-    private void finalizeSubmission() {
-        if (finalized) {
-            markParticipant();
-            return;
-        }
-        request(api.finalizeSubmission("eq." + progress.submissionId,
-                Collections.singletonMap("status", "SUBMITTED")), rows -> {
-            if (rows == null || rows.size() != 1 || rows.get(0) == null
-                    || !progress.submissionId.equals(rows.get(0).id) || !"SUBMITTED".equals(rows.get(0).status)) {
-                fail();
-                return;
-            }
-            finalized = true;
-            markParticipant();
-        });
-    }
-
-    private void markParticipant() {
-        request(api.updateRoomParticipantStatus("eq." + submission.examId, "eq." + submission.roomCode,
-                "eq." + submission.studentId, Collections.singletonMap("status", "SUBMITTED")),
-                ignored -> status.setValue(Status.COMPLETE));
-    }
-
-    private <T> void request(Call<T> call, Consumer<T> next) {
-        active = call;
-        call.enqueue(new Callback<T>() {
-            @Override public void onResponse(Call<T> call, Response<T> response) {
+        active = api.gradeExam(attempt(roomId, examId, code, questions, progress));
+        active.enqueue(new Callback<Submission>() {
+            @Override public void onResponse(Call<Submission> call, Response<Submission> response) {
                 if (active != call) return;
                 active = null;
-                if (response.isSuccessful()) {
-                    next.accept(response.body());
-                } else {
+                Submission row = response.body();
+                if (!response.isSuccessful() || row == null || row.id == null || row.score == null
+                        || row.totalCorrect == null || row.totalQuestions == null
+                        || !examId.equals(row.examId) || !code.equals(row.roomCode)
+                        || !"SUBMITTED".equals(row.status)) {
                     if (response.errorBody() != null) response.errorBody().close();
-                    fail();
+                    fail(response.code());
+                    return;
                 }
+                submission = row;
+                progress.submissionId = row.id;
+                status.setValue(Status.COMPLETE);
             }
 
-            @Override public void onFailure(Call<T> call, Throwable t) {
+            @Override public void onFailure(Call<Submission> call, Throwable t) {
                 if (active != call) return;
                 active = null;
-                fail();
+                fail(0);
             }
         });
     }
 
-    private void fail() {
-        error = finalized ? "Đã lưu bài. Hãy thử lại để cập nhật trạng thái phòng."
-                : "Chưa nộp xong. Bài làm đã khóa, hãy kiểm tra mạng và bấm Nộp lại.";
+    private void fail(int code) {
+        error = code == 403 || code == 400
+                ? "Không thể chấm bài. Hãy kiểm tra trạng thái phòng với giáo viên."
+                : "Chưa nhận được điểm. Bài đã lưu trên máy, hãy kiểm tra mạng và bấm Nộp lại.";
         status.setValue(Status.FAILED);
     }
 

@@ -90,30 +90,20 @@ public interface SupabaseRestApi {
     @GET("rest/v1/exams")
     Call<List<Exam>> getExamById(@Query("id") String idFilter);
 
-    @GET("rest/v1/submissions")
-    Call<List<Submission>> getSubmission(@Query("exam_id") String examId, @Query("student_id") String studentId, @Query("room_code") String roomCode);
+    @POST("rest/v1/rpc/student_exam_questions")
+    Call<List<Question>> studentExamQuestions(@Body Map<String, Object> room);
 
-    @POST("rest/v1/submissions")
-    Call<List<Submission>> createSubmission(@Header("Prefer") String prefer, @Body Submission submission);
+    @POST("rest/v1/rpc/grade_exam")
+    Call<Submission> gradeExam(@Body Map<String, Object> attempt);
 
-    @PATCH("rest/v1/submissions")
-    Call<List<Submission>> updateSubmission(@Header("Prefer") String prefer, @Query("id") String idFilter, @Body Submission submission);
-
-    @retrofit2.http.Headers("Prefer: return=representation")
-    @PATCH("rest/v1/submissions")
-    Call<List<Submission>> finalizeSubmission(@Query("id") String idFilter, @Body Map<String, String> data);
+    @POST("rest/v1/rpc/student_results")
+    Call<List<Submission>> studentResults(@Body Map<String, String> filters);
 
     @PATCH("rest/v1/submissions")
     Call<Void> updateSubmissionPatchMap(@Query("id") String idFilter, @Body Map<String, Object> data);
 
     @GET("rest/v1/submissions")
     Call<List<Submission>> getSubmissionsByExam(@Query("exam_id") String examIdFilter);
-
-    @POST("rest/v1/submission_answers?columns=submission_id,question_id,selected_option_id,is_flagged,is_correct")
-    Call<List<SubmissionAnswer>> upsertSubmissionAnswers(
-            @Header("Prefer") String prefer,
-            @Query("on_conflict") String onConflict,
-            @Body List<SubmissionAnswer> answers);
 
     @POST("rest/v1/cheat_logs")
     Call<List<CheatLog>> createCheatLog(@Header("Prefer") String prefer, @Body CheatLog cheatLog);
@@ -162,8 +152,8 @@ public interface SupabaseRestApi {
     @GET("rest/v1/submissions?select=*,exams(*),profiles(*)")
     Call<List<Submission>> getSubmissionDetails(@Query("id") String idFilter);
 
-    @GET("rest/v1/submissions?select=*,exams(*),profiles(*)&status=neq.IN_PROGRESS")
-    Call<List<Submission>> getStudentHistory(@Query("student_id") String studentIdFilter);
+    @GET("rest/v1/submissions?select=id,review_snapshot")
+    Call<List<Submission>> reportSnapshots(@Query("id") String idFilter);
 
     @GET("rest/v1/submissions?select=*,profiles(*)&status=neq.IN_PROGRESS&order=submitted_at.desc")
     Call<List<Submission>> getClassReport(@Query("exam_id") String examIdFilter);
