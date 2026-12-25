@@ -23,7 +23,7 @@ public class SupabaseInterceptor implements Interceptor {
                 .header("apikey", BuildConfig.SUPABASE_KEY);
 
         String token = sessionManager.getAccessToken();
-        if (token != null && !token.isEmpty()) {
+        if (original.header("Authorization") == null && token != null && !token.isEmpty()) {
             requestBuilder.header("Authorization", "Bearer " + token);
         }
 

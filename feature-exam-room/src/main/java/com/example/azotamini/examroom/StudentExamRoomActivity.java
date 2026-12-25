@@ -4,6 +4,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.CountDownTimer;
+import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -21,18 +22,18 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.azotamini.core.model.Option;
 import com.example.azotamini.core.model.Question;
 import com.example.azotamini.core.model.Submission;
-import com.example.azotamini.core.model.SubmissionAnswer;
 import com.example.azotamini.core.network.RetrofitClient;
 import com.example.azotamini.core.network.SupabaseRestApi;
 import com.example.azotamini.core.utils.DateTimeUtils;
+import com.example.azotamini.core.utils.QuestionText;
 import com.example.azotamini.core.session.SessionManager;
 import com.example.azotamini.core.ui.EdgeToEdgeHelper;
 import com.example.azotamini.examroom.databinding.ExamActivityRoomBinding;
+import com.google.gson.Gson;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -46,6 +47,10 @@ import retrofit2.Response;
 public class StudentExamRoomActivity extends AppCompatActivity {
     private ExamActivityRoomBinding binding;
     private SessionManager sessionManager;
+    private com.example.azotamini.core.session.ExamDraftStore drafts;
+    private String roomId;
+    private boolean restoredDraft;
+    private final Gson draftJson = new Gson();
     private SupabaseRestApi api;
 
     private String examId;
@@ -53,13 +58,17 @@ public class StudentExamRoomActivity extends AppCompatActivity {
     private int durationMinutes;
     private boolean shuffleQuestions;
     private boolean shuffleOptions;
-    private boolean allowViewAnswers = true;
+    private boolean allowViewAnswers;
 
-    private List<Question> questionList = new ArrayList<>();
-    private int currentQuestionIndex = 0;
-
-    private Map<String, String> selectedOptions = new HashMap<>(); // questionId -> optionId
-    private Set<String> uncertainIds = new HashSet<>(); // questionIds
+    private ExamSubmissionViewModel sender;
+    private List<Question> questionList;
+    private ExamProgress progress;
+    private int currentQuestionIndex;
+    private Map<String, String> selectedOptions;
+    private Set<String> uncertainIds;
+    private Call<List<Question>> questionRequest;
+    private final android.os.Handler progressHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable progressRunnable = this::sendProgressToServer;
 
     private CountDownTimer timer;
     private boolean isSubmitted = false;
@@ -110,7 +119,7 @@ public class StudentExamRoomActivity extends AppCompatActivity {
         shuffleQuestions = getIntent().getBooleanExtra("EXTRA_SHUFFLE_QUESTIONS", false);
         shuffleOptions = getIntent().getBooleanExtra("EXTRA_SHUFFLE_OPTIONS", false);
         roomCode = getIntent().getStringExtra("EXTRA_ROOM_CODE");
-        allowViewAnswers = getIntent().getBooleanExtra("ALLOW_VIEW_ANSWERS", getIntent().getBooleanExtra("EXTRA_ALLOW_VIEW_ANSWERS", true));
+        allowViewAnswers = getIntent().getBooleanExtra("ALLOW_VIEW_ANSWERS", getIntent().getBooleanExtra("EXTRA_ALLOW_VIEW_ANSWERS", false));
 
         if ((roomName == null || roomName.trim().isEmpty() || roomName.equals(examTitle)) && roomCode != null && !roomCode.isEmpty()) {
             api.getExamRoomByCode("eq." + roomCode).enqueue(new Callback<List<com.example.azotamini.core.model.ExamRoom>>() {
@@ -128,12 +137,35 @@ public class StudentExamRoomActivity extends AppCompatActivity {
             });
         }
 
-        if (savedInstanceState != null) {
-            examStartedAtUtc = savedInstanceState.getString("KEY_EXAM_STARTED_AT");
+        roomId = getIntent().getStringExtra("EXTRA_ROOM_ID");
+        if (roomId == null) roomId = getIntent().getStringExtra("ROOM_ID");
+        drafts = new com.example.azotamini.core.session.ExamDraftStore(this, sessionManager.getUserId());
+        sender = new androidx.lifecycle.ViewModelProvider(this).get(ExamSubmissionViewModel.class);
+        if (sender.progress == null) {
+            String saved = drafts.read(roomId, examId, roomCode);
+            if (saved == null && savedInstanceState != null) saved = savedInstanceState.getString("exam_progress");
+            if (saved != null) {
+                try {
+                    sender.progress = draftJson.fromJson(saved, ExamProgress.class);
+                } catch (com.google.gson.JsonParseException damaged) {
+                    Toast.makeText(this, "Không đọc được bài đã lưu. Hãy liên hệ giáo viên.", Toast.LENGTH_LONG).show();
+                    finish();
+                    return;
+                }
+            }
+            restoredDraft = sender.progress != null;
+            if (!restoredDraft) sender.progress = new ExamProgress();
         }
-        if (examStartedAtUtc == null || examStartedAtUtc.isEmpty()) {
-            examStartedAtUtc = DateTimeUtils.nowUtcIso();
-        }
+        progress = sender.progress;
+        questionList = sender.questions;
+        selectedOptions = progress.selections;
+        uncertainIds = progress.flags;
+        currentQuestionIndex = progress.index;
+        cheatCount = progress.violations;
+        examStartedAtUtc = progress.startedAt;
+        binding.examBtnSubmit.setEnabled(false);
+        binding.examBtnList.setEnabled(false);
+        binding.examCbUncertain.setEnabled(false);
 
         binding.examToolbar.setTitle(examTitle != null ? examTitle : "Làm bài thi");
         binding.examToolbar.setSubtitle("Vi phạm: " + cheatCount);
@@ -156,19 +188,15 @@ public class StudentExamRoomActivity extends AppCompatActivity {
 
         binding.examBtnList.setOnClickListener(v -> showBottomSheet());
         binding.examBtnSubmit.setOnClickListener(v -> checkBeforeSubmit());
-        binding.examCbUncertain.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (questionList.isEmpty()) return;
-            String qId = questionList.get(currentQuestionIndex).id;
-            if (isChecked) {
-                uncertainIds.add(qId);
-            } else {
-                uncertainIds.remove(qId);
-            }
-        });
+        binding.examCbUncertain.setSaveEnabled(false);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (sender.status.getValue() == ExamSubmissionViewModel.Status.SENDING) {
+                    Toast.makeText(StudentExamRoomActivity.this, "Hãy hoàn tất nộp bài trước khi thoát.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 if (isSubmitted) {
                     finish();
                     return;
@@ -176,61 +204,151 @@ public class StudentExamRoomActivity extends AppCompatActivity {
                 isInternalDialogShowing = true;
                 new MaterialAlertDialogBuilder(StudentExamRoomActivity.this)
                         .setTitle("Cảnh báo")
-                        .setMessage("Bạn đang trong phòng thi. Nếu thoát bây giờ bài làm sẽ không được lưu. Bạn có chắc muốn thoát?")
-                        .setPositiveButton("Thoát", (dialog, which) -> finish())
+                        .setMessage("Tiến độ được lưu trên máy này. Thời gian thi vẫn tiếp tục khi bạn thoát. Bạn muốn thoát phòng?")
+                        .setPositiveButton("Thoát", (dialog, which) -> {
+                            saveDraft();
+                            finish();
+                        })
                         .setNegativeButton("Hủy", null)
                         .setOnDismissListener(d -> isInternalDialogShowing = false)
                         .show();
             }
         });
 
-        loadQuestions();
+        sender.status.observe(this, this::onSubmissionStatus);
+        if (questionList.isEmpty()) loadQuestions();
+        else syncServerClock(this::displayAttempt);
+    }
+
+    private void saveDraft() {
+        if (progress == null || questionList.isEmpty() || isSubmitted
+                || sender.status.getValue() == ExamSubmissionViewModel.Status.COMPLETE) return;
+        progress.index = currentQuestionIndex;
+        progress.violations = cheatCount;
+        drafts.save(roomId, examId, roomCode, draftJson.toJson(progress));
     }
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        outState.putString("KEY_EXAM_STARTED_AT", examStartedAtUtc);
+        saveDraft();
+        if (roomId == null && progress != null) outState.putString("exam_progress", draftJson.toJson(progress));
     }
 
     private void loadQuestions() {
         binding.examLoading.setVisibility(View.VISIBLE);
-        api.getQuestionsWithOptions("eq." + examId).enqueue(new Callback<List<Question>>() {
+        questionRequest = api.studentExamQuestions(ExamSubmissionViewModel.room(roomId, examId, roomCode));
+        questionRequest.enqueue(new Callback<List<Question>>() {
             @Override
             public void onResponse(Call<List<Question>> call, Response<List<Question>> response) {
+                if (call.isCanceled() || isFinishing() || isDestroyed() || isHandlingSessionKick) return;
                 binding.examLoading.setVisibility(View.GONE);
-                if (response.isSuccessful() && response.body() != null && !response.body().isEmpty()) {
-                    questionList.clear();
-                    questionList.addAll(response.body());
-                    
-                    if (shuffleQuestions) {
-                        Collections.shuffle(questionList);
-                    }
-                    if (shuffleOptions) {
-                        for (Question q : questionList) {
-                            if (q.options != null) {
-                                Collections.shuffle(q.options);
-                            }
-                        }
-                    }
-                    
-                    startTimer();
-                    updateQuestionUI();
-                } else {
-                    Toast.makeText(StudentExamRoomActivity.this, "Không có câu hỏi nào", Toast.LENGTH_SHORT).show();
+                if (!response.isSuccessful() || !progress.prepare(response.body(), shuffleQuestions, shuffleOptions)) {
+                    showLoadError("Chưa tải được đề hợp lệ. Hãy thử lại hoặc liên hệ giáo viên.");
+                    return;
                 }
+                questionList.clear();
+                questionList.addAll(response.body());
+                syncServerClock(StudentExamRoomActivity.this::displayAttempt);
             }
 
             @Override
             public void onFailure(Call<List<Question>> call, Throwable t) {
-                binding.examLoading.setVisibility(View.GONE);
-                Toast.makeText(StudentExamRoomActivity.this, "Lỗi mạng khi tải đề", Toast.LENGTH_SHORT).show();
+                if (!call.isCanceled() && !isFinishing() && !isDestroyed() && !isHandlingSessionKick) {
+                    showLoadError("Lỗi mạng khi tải đề.");
+                }
             }
         });
     }
 
+    private Map<String, Object> examContextRequest() {
+        Map<String, Object> request = new HashMap<>();
+        request.put("p_exam_id", examId);
+        request.put("p_room_code", roomCode);
+        return request;
+    }
+
+    private void syncServerClock(Runnable onReady) {
+        api.studentExamContext(examContextRequest()).enqueue(new Callback<com.google.gson.JsonObject>() {
+            @Override public void onResponse(Call<com.google.gson.JsonObject> call, Response<com.google.gson.JsonObject> response) {
+                if (isFinishing() || isDestroyed() || isHandlingSessionKick) return;
+                com.google.gson.JsonObject body = response.body();
+                if (!response.isSuccessful() || body == null || !body.has("started_at") || !body.has("server_now")) {
+                    showLoadError("Không nhận được thời gian thi từ máy chủ. Hãy thử lại.");
+                    return;
+                }
+                int serverMinutes = body.has("duration_minutes") ? body.get("duration_minutes").getAsInt() : durationMinutes;
+                durationMinutes = serverMinutes > 0 ? serverMinutes : durationMinutes;
+                examStartedAtUtc = body.get("started_at").getAsString();
+                progress.syncServerClock(examStartedAtUtc, body.get("server_now").getAsString(), durationMinutes,
+                        SystemClock.elapsedRealtime(), System.currentTimeMillis(), android.provider.Settings.Global.getInt(
+                                getContentResolver(), android.provider.Settings.Global.BOOT_COUNT, -1));
+                saveDraft();
+                if (onReady != null) onReady.run();
+            }
+            @Override public void onFailure(Call<com.google.gson.JsonObject> call, Throwable t) {
+                if (!isFinishing() && !isDestroyed()) showLoadError("Lỗi mạng khi đồng bộ thời gian thi.");
+            }
+        });
+    }
+
+    private void scheduleProgressSync() {
+        progressHandler.removeCallbacks(progressRunnable);
+        progressHandler.postDelayed(progressRunnable, 500);
+    }
+
+    private void sendProgressToServer() {
+        if (questionList.isEmpty() || progress.submittedAt != null) return;
+        Map<String, Object> request = new HashMap<>();
+        request.put("p_exam_id", examId);
+        request.put("p_room_code", roomCode);
+        request.put("p_current_question_index", currentQuestionIndex);
+        request.put("p_answered_count", selectedOptions.size());
+        request.put("p_flagged_count", uncertainIds.size());
+        api.updateExamProgress(request).enqueue(new Callback<Void>() {
+            @Override public void onResponse(Call<Void> call, Response<Void> response) {
+                if (!response.isSuccessful()) android.util.Log.w("ExamProgress", "Supabase progress update failed: " + response.code());
+            }
+            @Override public void onFailure(Call<Void> call, Throwable t) {
+                android.util.Log.w("ExamProgress", "Could not sync exam progress", t);
+            }
+        });
+    }
+
+    private void showLoadError(String message) {
+        binding.examLoading.setVisibility(View.GONE);
+        isInternalDialogShowing = true;
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Không thể bắt đầu thi")
+                .setMessage(message)
+                .setCancelable(false)
+                .setPositiveButton("Thử lại", (dialog, which) -> loadQuestions())
+                .setNegativeButton("Thoát", (dialog, which) -> finish())
+                .setOnDismissListener(dialog -> isInternalDialogShowing = false)
+                .show();
+    }
+
+    private void displayAttempt() {
+        binding.examBtnList.setEnabled(true);
+        binding.examBtnSubmit.setEnabled(true);
+        binding.examCbUncertain.setEnabled(progress.submittedAt == null);
+        if (restoredDraft && progress.submittedAt == null) {
+            Toast.makeText(this, "Đã khôi phục bài làm trên máy này.", Toast.LENGTH_SHORT).show();
+            restoredDraft = false;
+        }
+        if (progress.submittedAt == null) {
+            startTimer();
+        } else if (sender.status.getValue() == null) {
+            // Restored after process death: rejoin the same submission, never reopen editing.
+            submitExam();
+        }
+        updateQuestionUI();
+    }
+
     private void startTimer() {
-        long totalMillis = durationMinutes * 60 * 1000L;
+        long totalMillis = progress.remainingMillis(SystemClock.elapsedRealtime(), durationMinutes,
+                System.currentTimeMillis(), android.provider.Settings.Global.getInt(
+                        getContentResolver(), android.provider.Settings.Global.BOOT_COUNT, -1));
         timer = new CountDownTimer(totalMillis, 1000) {
             @Override
             public void onTick(long millisUntilFinished) {
@@ -257,8 +375,11 @@ public class StudentExamRoomActivity extends AppCompatActivity {
     private void updateQuestionUI() {
         if (questionList.isEmpty()) return;
 
+        binding.examCompletion.setMax(questionList.size());
+        binding.examCompletion.setProgressCompat(selectedOptions.size(), false);
         binding.examTvProgress.setText(String.format(java.util.Locale.US, "Đã làm: %d/%d", selectedOptions.size(), questionList.size()));
 
+        saveDraft();
         Question q = questionList.get(currentQuestionIndex);
         binding.examTvQLabel.setText("Câu " + (currentQuestionIndex + 1));
         
@@ -271,9 +392,12 @@ public class StudentExamRoomActivity extends AppCompatActivity {
             } else {
                 uncertainIds.remove(q.id);
             }
+            saveDraft();
+            scheduleProgressSync();
         });
 
-        binding.examTvQContent.setText(q.content);
+        binding.examTvQContent.setText(QuestionText.withoutNumber(q.content));
+        scheduleProgressSync();
         binding.examBtnPrev.setVisibility(currentQuestionIndex > 0 ? View.VISIBLE : View.INVISIBLE);
         binding.examBtnNext.setVisibility(currentQuestionIndex < questionList.size() - 1 ? View.VISIBLE : View.INVISIBLE);
 
@@ -307,6 +431,7 @@ public class StudentExamRoomActivity extends AppCompatActivity {
                 }
                 
                 tv.setOnClickListener(v -> {
+                    if (progress.submittedAt != null || SystemClock.elapsedRealtime() >= progress.deadlineMillis) return;
                     selectedOptions.put(q.id, opt.id);
                     updateQuestionUI();
                 });
@@ -328,12 +453,18 @@ public class StudentExamRoomActivity extends AppCompatActivity {
         });
         rv.setAdapter(adapter);
         dialog.setContentView(view);
+        isInternalDialogShowing = true;
+        dialog.setOnDismissListener(d -> isInternalDialogShowing = false);
         dialog.show();
     }
 
     private void checkBeforeSubmit() {
-        if (isSubmittingOrFinished) return;
-        
+        if (isSubmittingOrFinished || questionList.isEmpty()) return;
+        if (progress.submittedAt != null) {
+            submitExam();
+            return;
+        }
+
         int answered = selectedOptions.size();
         int total = questionList.size();
         int unAnswered = total - answered;
@@ -365,174 +496,85 @@ public class StudentExamRoomActivity extends AppCompatActivity {
     }
 
     private void submitExam(boolean isAutoSubmitByKick, String kickDeviceLabel) {
+        if (questionList.isEmpty()) {
+            if (isAutoSubmitByKick) finishKickFlow(false, kickDeviceLabel);
+            return;
+        }
         if (!isAutoSubmitByKick && (isSubmitted || isSubmittingOrFinished)) return;
-        isSubmitted = true;
         isSubmittingOrFinished = true;
         if (timer != null) timer.cancel();
 
         binding.examBtnSubmit.setEnabled(false);
         binding.examLoading.setVisibility(View.VISIBLE);
 
-        int correctCount = 0;
-        List<SubmissionAnswer> answers = new ArrayList<>();
+        if (progress.submittedAt == null) progress.submittedAt = DateTimeUtils.nowUtcIso();
+        binding.examCbUncertain.setEnabled(false);
+        progress.violations = cheatCount;
+        sender.send(api, roomId, examId, roomCode, isAutoSubmitByKick ? kickDeviceLabel : null);
+        saveDraft();
+    }
 
-        for (Question q : questionList) {
-            String selectedId = selectedOptions.get(q.id);
-            boolean isCorrect = false;
-            if (selectedId != null && q.options != null) {
-                for (Option opt : q.options) {
-                    if (opt.id.equals(selectedId) && Boolean.TRUE.equals(opt.isCorrect)) {
-                        isCorrect = true;
-                        correctCount++;
-                        break;
-                    }
-                }
+    private void onSubmissionStatus(ExamSubmissionViewModel.Status status) {
+        if (isFinishing() || isDestroyed() || hasFinishedKickFlow) return;
+        boolean sending = status == ExamSubmissionViewModel.Status.SENDING;
+        boolean failed = status == ExamSubmissionViewModel.Status.FAILED;
+        isSubmittingOrFinished = !failed;
+        isSubmitted = status == ExamSubmissionViewModel.Status.COMPLETE;
+        binding.examBtnSubmit.setEnabled(failed);
+        binding.examLoading.setVisibility(sending ? View.VISIBLE : View.GONE);
+        binding.examTvTimer.setText(sending ? "Đang chấm" : "Đã khóa");
+        if (sending) return;
+        if (failed) {
+            saveDraft();
+            if (sender.kickLabel != null) {
+                finishKickFlow(false, sender.kickLabel);
+            } else {
+                binding.examBtnSubmit.setText("Nộp lại");
+                Toast.makeText(this, sender.error, Toast.LENGTH_LONG).show();
             }
+            return;
+        }
+        drafts.clear(roomId, examId, roomCode);
+        String submissionId = progress.submissionId;
+        Submission saved = sender.submission;
+        attachCheatLogs(submissionId);
+        allowViewAnswers = Boolean.TRUE.equals(saved.allowReviewSnapshot);
+        if (sender.kickLabel != null) finishKickFlow(true, sender.kickLabel);
+        else showResult(saved.score, saved.totalCorrect, saved.totalQuestions, submissionId,
+                saved.startedAt, saved.submittedAt);
+    }
 
-            SubmissionAnswer ans = new SubmissionAnswer();
-            ans.questionId = q.id;
-            ans.selectedOptionId = selectedId;
-            ans.isFlagged = uncertainIds.contains(q.id);
-            ans.isCorrect = isCorrect;
-            answers.add(ans);
+    private void attachCheatLogs(String submissionId) {
+        // 1. Send pending cheat logs with submissionId
+        if (!pendingCheatLogs.isEmpty() && submissionId != null) {
+            for (com.example.azotamini.core.model.CheatLog pLog : new ArrayList<>(pendingCheatLogs)) {
+                pLog.submissionId = submissionId;
+                api.createCheatLog("return=representation", pLog).enqueue(new Callback<List<com.example.azotamini.core.model.CheatLog>>() {
+                    @Override public void onResponse(Call<List<com.example.azotamini.core.model.CheatLog>> c, Response<List<com.example.azotamini.core.model.CheatLog>> r) {}
+                    @Override public void onFailure(Call<List<com.example.azotamini.core.model.CheatLog>> c, Throwable t) {}
+                });
+            }
+            pendingCheatLogs.clear();
         }
 
-        int total = questionList.size();
-        double score = total > 0 ? (correctCount * 10.0) / total : 0;
-        score = Math.round(score * 10.0) / 10.0;
-
-        String actualRoomName = (roomName != null && !roomName.trim().isEmpty()) ? roomName : (examTitle != null ? examTitle : "");
-
-        Submission sub = new Submission();
-        sub.examId = examId;
-        sub.studentId = sessionManager.getUserId();
-        sub.leaveCount = cheatCount;
-        sub.roomCode = roomCode;
-        sub.roomName = actualRoomName;
-        sub.status = "SUBMITTED";
-
-        sub.examTitleSnapshot = examTitle;
-        sub.roomNameSnapshot = actualRoomName;
-        sub.roomCodeSnapshot = roomCode;
-        sub.allowReviewSnapshot = allowViewAnswers;
-        sub.reviewSnapshot = com.example.azotamini.core.utils.SubmissionSnapshotHelper.buildReviewSnapshot(questionList, selectedOptions);
-
-        if (examStartedAtUtc == null || examStartedAtUtc.isEmpty()) {
-            examStartedAtUtc = DateTimeUtils.nowUtcIso();
-        }
-        sub.startedAt = examStartedAtUtc;
-
-        String submittedAtUtc = DateTimeUtils.nowUtcIso();
-        if (submittedAtUtc.compareTo(examStartedAtUtc) < 0) {
-            submittedAtUtc = examStartedAtUtc;
-        }
-        sub.submittedAt = submittedAtUtc;
-
-        sub.score = score;
-        sub.totalCorrect = correctCount;
-        sub.totalQuestions = total;
-
-        final int fCorrect = correctCount;
-        final double fScore = score;
-        final String finalStartedAt = sub.startedAt;
-        final String finalSubmittedAt = sub.submittedAt;
-
-        api.createSubmission("return=representation", sub).enqueue(new Callback<List<Submission>>() {
-            @Override
-            public void onResponse(Call<List<Submission>> call, Response<List<Submission>> response) {
-                if (response.isSuccessful() && response.body() != null && !response.body().isEmpty()) {
-                    Submission createdSub = response.body().get(0);
-                    String submissionId = createdSub != null ? createdSub.id : null;
-                    String startedAtRes = (createdSub != null && createdSub.startedAt != null) ? createdSub.startedAt : finalStartedAt;
-                    String submittedAtRes = (createdSub != null && createdSub.submittedAt != null) ? createdSub.submittedAt : finalSubmittedAt;
-
-                    for (SubmissionAnswer ans : answers) {
-                        ans.submissionId = submissionId;
-                    }
-
-                    // 1. Send pending cheat logs with submissionId
-                    if (!pendingCheatLogs.isEmpty() && submissionId != null) {
-                        for (com.example.azotamini.core.model.CheatLog pLog : new ArrayList<>(pendingCheatLogs)) {
-                            pLog.submissionId = submissionId;
-                            api.createCheatLog("return=representation", pLog).enqueue(new Callback<List<com.example.azotamini.core.model.CheatLog>>() {
-                                @Override public void onResponse(Call<List<com.example.azotamini.core.model.CheatLog>> c, Response<List<com.example.azotamini.core.model.CheatLog>> r) {}
-                                @Override public void onFailure(Call<List<com.example.azotamini.core.model.CheatLog>> c, Throwable t) {}
-                            });
+        // 2. Update existing cheat logs where submission_id IS NULL for (exam_id, room_code, student_id)
+        if (submissionId != null) {
+            Map<String, Object> patchData = new HashMap<>();
+            patchData.put("submission_id", submissionId);
+            api.updateCheatLogsSubmissionId("eq." + examId, "eq." + roomCode, "eq." + sessionManager.getUserId(), "is.null", patchData)
+                .enqueue(new Callback<Void>() {
+                    @Override
+                    public void onResponse(Call<Void> call, Response<Void> response) {
+                        if (!response.isSuccessful()) {
+                            android.util.Log.w("AntiCheatDebug", "updateCheatLogsSubmissionId failed code: " + response.code());
                         }
-                        pendingCheatLogs.clear();
                     }
-
-                    // 2. Update existing cheat logs where submission_id IS NULL for (exam_id, room_code, student_id)
-                    if (submissionId != null) {
-                        Map<String, Object> patchData = new HashMap<>();
-                        patchData.put("submission_id", submissionId);
-                        api.updateCheatLogsSubmissionId("eq." + examId, "eq." + roomCode, "eq." + sessionManager.getUserId(), "is.null", patchData)
-                            .enqueue(new Callback<Void>() {
-                                @Override
-                                public void onResponse(Call<Void> call, Response<Void> response) {
-                                    if (!response.isSuccessful()) {
-                                        android.util.Log.w("AntiCheatDebug", "updateCheatLogsSubmissionId failed code: " + response.code());
-                                    }
-                                }
-                                @Override
-                                public void onFailure(Call<Void> call, Throwable t) {
-                                    android.util.Log.w("AntiCheatDebug", "updateCheatLogsSubmissionId error", t);
-                                }
-                            });
+                    @Override
+                    public void onFailure(Call<Void> call, Throwable t) {
+                        android.util.Log.w("AntiCheatDebug", "updateCheatLogsSubmissionId error", t);
                     }
-
-                    api.upsertSubmissionAnswers("return=representation", "submission_id,question_id", answers)
-                        .enqueue(new Callback<List<SubmissionAnswer>>() {
-                            @Override
-                            public void onResponse(Call<List<SubmissionAnswer>> call, Response<List<SubmissionAnswer>> response) {
-                                api.updateRoomParticipantStatus("eq." + examId, "eq." + roomCode, "eq." + sessionManager.getUserId(), new java.util.HashMap<String, Object>() {{ put("status", "SUBMITTED"); }}).enqueue(new Callback<Void>() {
-                                    @Override public void onResponse(Call<Void> c, Response<Void> r) {}
-                                    @Override public void onFailure(Call<Void> c, Throwable t) {}
-                                });
-                                if (isAutoSubmitByKick) {
-                                    finishKickFlow(true, kickDeviceLabel);
-                                } else {
-                                    showResult(fScore, fCorrect, total, submissionId, startedAtRes, submittedAtRes);
-                                }
-                            }
-
-                            @Override
-                            public void onFailure(Call<List<SubmissionAnswer>> call, Throwable t) {
-                                api.updateRoomParticipantStatus("eq." + examId, "eq." + roomCode, "eq." + sessionManager.getUserId(), new java.util.HashMap<String, Object>() {{ put("status", "SUBMITTED"); }}).enqueue(new Callback<Void>() {
-                                    @Override public void onResponse(Call<Void> c, Response<Void> r) {}
-                                    @Override public void onFailure(Call<Void> c, Throwable t) {}
-                                });
-                                if (isAutoSubmitByKick) {
-                                    finishKickFlow(true, kickDeviceLabel);
-                                } else {
-                                    showResult(fScore, fCorrect, total, submissionId, startedAtRes, submittedAtRes);
-                                }
-                            }
-                        });
-                } else {
-                    if (isAutoSubmitByKick) {
-                        finishKickFlow(false, kickDeviceLabel);
-                    } else {
-                        binding.examLoading.setVisibility(View.GONE);
-                        Toast.makeText(StudentExamRoomActivity.this, "Lỗi khi nộp bài", Toast.LENGTH_SHORT).show();
-                        binding.examBtnSubmit.setEnabled(true);
-                        isSubmitted = false;
-                    }
-                }
-            }
-
-            @Override
-            public void onFailure(Call<List<Submission>> call, Throwable t) {
-                if (isAutoSubmitByKick) {
-                    finishKickFlow(false, kickDeviceLabel);
-                } else {
-                    binding.examLoading.setVisibility(View.GONE);
-                    Toast.makeText(StudentExamRoomActivity.this, "Lỗi mạng", Toast.LENGTH_SHORT).show();
-                    binding.examBtnSubmit.setEnabled(true);
-                    isSubmitted = false;
-                }
-            }
-        });
+                });
+        }
     }
 
     private void registerScreenshotCallback() {
@@ -627,6 +669,7 @@ public class StudentExamRoomActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        saveDraft();
         super.onPause();
         if (sessionGuard != null) {
             sessionGuard.stop();
@@ -635,7 +678,7 @@ public class StudentExamRoomActivity extends AppCompatActivity {
     }
 
     private void handleViolation(String type, String note, Long durationSecs, String returnedAtStr) {
-        if (isSubmittingOrFinished) return;
+        if (isSubmittingOrFinished || progress == null || progress.submittedAt != null) return;
 
         long now = System.currentTimeMillis();
         if ("SCREENSHOT".equals(type)) {
@@ -647,6 +690,7 @@ public class StudentExamRoomActivity extends AppCompatActivity {
         }
 
         cheatCount++;
+        saveDraft();
         binding.examToolbar.setSubtitle("Vi phạm: " + cheatCount);
         com.google.android.material.snackbar.Snackbar.make(binding.getRoot(), "Cảnh báo: Đã ghi nhận 1 điểm gian lận (" + note + ")", com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show();
 
@@ -739,7 +783,7 @@ public class StudentExamRoomActivity extends AppCompatActivity {
     }
 
     private void handleSessionKicked(String deviceLabel) {
-        if (isHandlingSessionKick || isSubmitted || hasFinishedKickFlow) return;
+        if (isHandlingSessionKick || isSubmitted || isSubmittingOrFinished || hasFinishedKickFlow) return;
         isHandlingSessionKick = true;
         isSubmittingOrFinished = true;
         isInternalDialogShowing = true;
@@ -840,6 +884,8 @@ public class StudentExamRoomActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (questionRequest != null) questionRequest.cancel();
+        progressHandler.removeCallbacks(progressRunnable);
         super.onDestroy();
         if (kickTimeoutRunnable != null) {
             kickTimeoutHandler.removeCallbacks(kickTimeoutRunnable);

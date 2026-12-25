@@ -56,7 +56,7 @@ public class StudentSubmissionDetailActivity extends AppCompatActivity {
     private AnswerAdapter answerAdapter;
     private CheatLogAdapter cheatLogAdapter;
     
-    private boolean allowViewAnswers = true;
+    private boolean allowViewAnswers = false;
     private Submission currentSubmission;
 
     @Override
@@ -231,7 +231,7 @@ public class StudentSubmissionDetailActivity extends AppCompatActivity {
 
         if (submissionId == null || submissionId.isEmpty()) return;
         
-        api.getSubmissionDetails("eq." + submissionId).enqueue(new Callback<List<Submission>>() {
+        api.studentResults(java.util.Collections.singletonMap("p_id", submissionId)).enqueue(new Callback<List<Submission>>() {
             @Override
             public void onResponse(Call<List<Submission>> call, Response<List<Submission>> response) {
                 if (response.isSuccessful() && response.body() != null && !response.body().isEmpty()) {
@@ -271,11 +271,7 @@ public class StudentSubmissionDetailActivity extends AppCompatActivity {
                             tvRoomCode.setVisibility(View.VISIBLE);
                         }
 
-                        if (sub.getAllowReviewSnapshot() != null) {
-                            allowViewAnswers = sub.getAllowReviewSnapshot();
-                        } else if (sub.exam != null) {
-                            allowViewAnswers = sub.exam.allowViewAnswers;
-                        }
+                        allowViewAnswers = Boolean.TRUE.equals(sub.getAllowReviewSnapshot());
                         answerAdapter.setAllowViewAnswers(allowViewAnswers);
 
                         List<SubmissionAnswer> snapshotAnswers = parseReviewSnapshot(sub.getReviewSnapshot());
@@ -283,7 +279,7 @@ public class StudentSubmissionDetailActivity extends AppCompatActivity {
                     } else {
                         if (sub.exam != null) {
                             tvExamTitle.setText(sub.exam.title != null ? sub.exam.title : "");
-                            allowViewAnswers = sub.exam.allowViewAnswers;
+                            allowViewAnswers = Boolean.TRUE.equals(sub.getAllowReviewSnapshot());
                             answerAdapter.setAllowViewAnswers(allowViewAnswers);
                         }
 
@@ -432,7 +428,7 @@ public class StudentSubmissionDetailActivity extends AppCompatActivity {
 
     class AnswerAdapter extends RecyclerView.Adapter<AnswerAdapter.VH> {
         List<SubmissionAnswer> list = new ArrayList<>();
-        boolean allowViewAnswers = true;
+        boolean allowViewAnswers = false;
         
         void setAnswers(List<SubmissionAnswer> answers) {
             this.list = answers != null ? answers : new ArrayList<>();

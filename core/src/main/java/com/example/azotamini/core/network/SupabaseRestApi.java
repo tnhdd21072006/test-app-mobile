@@ -74,6 +74,9 @@ public interface SupabaseRestApi {
     @PATCH("rest/v1/questions")
     Call<Void> updateQuestion(@Query("id") String idFilter, @Body Map<String, Object> body);
 
+    @GET("rest/v1/options")
+    Call<List<Option>> getQuestionOptions(@Query("question_id") String questionIdFilter);
+
     @POST("rest/v1/options")
     Call<Void> createOptions(@Body List<Option> options);
 
@@ -87,26 +90,26 @@ public interface SupabaseRestApi {
     @GET("rest/v1/exams")
     Call<List<Exam>> getExamById(@Query("id") String idFilter);
 
-    @GET("rest/v1/submissions")
-    Call<List<Submission>> getSubmission(@Query("exam_id") String examId, @Query("student_id") String studentId, @Query("room_code") String roomCode);
+    @POST("rest/v1/rpc/student_exam_questions")
+    Call<List<Question>> studentExamQuestions(@Body Map<String, Object> room);
 
-    @POST("rest/v1/submissions")
-    Call<List<Submission>> createSubmission(@Header("Prefer") String prefer, @Body Submission submission);
+    @POST("rest/v1/rpc/student_exam_context")
+    Call<com.google.gson.JsonObject> studentExamContext(@Body Map<String, Object> room);
 
-    @PATCH("rest/v1/submissions")
-    Call<List<Submission>> updateSubmission(@Header("Prefer") String prefer, @Query("id") String idFilter, @Body Submission submission);
+    @POST("rest/v1/rpc/update_exam_progress")
+    Call<Void> updateExamProgress(@Body Map<String, Object> progress);
+
+    @POST("rest/v1/rpc/grade_exam")
+    Call<Submission> gradeExam(@Body Map<String, Object> attempt);
+
+    @POST("rest/v1/rpc/student_results")
+    Call<List<Submission>> studentResults(@Body Map<String, String> filters);
 
     @PATCH("rest/v1/submissions")
     Call<Void> updateSubmissionPatchMap(@Query("id") String idFilter, @Body Map<String, Object> data);
 
     @GET("rest/v1/submissions")
     Call<List<Submission>> getSubmissionsByExam(@Query("exam_id") String examIdFilter);
-
-    @POST("rest/v1/submission_answers")
-    Call<List<SubmissionAnswer>> upsertSubmissionAnswers(
-            @Header("Prefer") String prefer,
-            @Query("on_conflict") String onConflict,
-            @Body List<SubmissionAnswer> answers);
 
     @POST("rest/v1/cheat_logs")
     Call<List<CheatLog>> createCheatLog(@Header("Prefer") String prefer, @Body CheatLog cheatLog);
@@ -155,10 +158,10 @@ public interface SupabaseRestApi {
     @GET("rest/v1/submissions?select=*,exams(*),profiles(*)")
     Call<List<Submission>> getSubmissionDetails(@Query("id") String idFilter);
 
-    @GET("rest/v1/submissions?select=*,exams(*),profiles(*)")
-    Call<List<Submission>> getStudentHistory(@Query("student_id") String studentIdFilter);
+    @GET("rest/v1/submissions?select=id,review_snapshot")
+    Call<List<Submission>> reportSnapshots(@Query("id") String idFilter);
 
-    @GET("rest/v1/submissions?select=*,profiles(*)&order=submitted_at.desc")
+    @GET("rest/v1/submissions?select=*,profiles(*)&status=neq.IN_PROGRESS&order=submitted_at.desc")
     Call<List<Submission>> getClassReport(@Query("exam_id") String examIdFilter);
 
     @GET("rest/v1/submission_answers?select=*,questions(*,options(*))")
@@ -186,7 +189,7 @@ public interface SupabaseRestApi {
 
     // feature-exam-room-result-students
     @retrofit2.http.Headers("Prefer: resolution=merge-duplicates,return=representation")
-    @POST("rest/v1/exam_room_result_students")
+    @POST("rest/v1/exam_room_result_students?columns=session_id,exam_id,room_code,student_id,student_name,student_email,status,submission_id,score,total_correct,total_questions,leave_count,started_at,submitted_at")
     Call<List<ExamRoomResultStudent>> upsertExamRoomResultStudents(@Query("on_conflict") String onConflict, @Body List<Map<String, Object>> data);
 
     @GET("rest/v1/exam_room_result_students")

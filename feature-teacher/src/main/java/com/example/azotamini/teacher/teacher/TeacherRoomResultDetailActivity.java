@@ -43,6 +43,12 @@ import retrofit2.Response;
 public class TeacherRoomResultDetailActivity extends AppCompatActivity {
     private TeacherActivityRoomResultDetailBinding binding;
     private SupabaseRestApi api;
+    private ReportViewModel reports;
+    private String extremes = "";
+    private final androidx.activity.result.ActivityResultLauncher<String> saveExcel = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            uri -> reports.save(uri));
     private SessionManager sessionManager;
 
     private String sessionId;
@@ -140,6 +146,10 @@ public class TeacherRoomResultDetailActivity extends AppCompatActivity {
         binding.teacherSortBar.setShowScoreOption(true);
         binding.teacherSortBar.setOnSortChangeListener((field, direction) -> filterAndDisplay());
 
+        reports = new androidx.lifecycle.ViewModelProvider(this).get(ReportViewModel.class);
+        reports.state.observe(this, this::onReportState);
+        binding.teacherBtnStats.setOnClickListener(v -> prepareReport(false));
+        binding.teacherBtnExcel.setOnClickListener(v -> prepareReport(true));
         binding.teacherBtnDeleteSession.setOnClickListener(v -> confirmDeleteSession());
 
         setupSearchBar();
@@ -149,6 +159,7 @@ public class TeacherRoomResultDetailActivity extends AppCompatActivity {
     private void loadRoomData() {
         if (sessionId == null && (examId == null || examCode == null)) return;
         binding.teacherSwipeRefresh.setRefreshing(true);
+        updateReportButtons();
 
         if (sessionId != null) {
             api.getExamRoomResultStudents("eq." + sessionId).enqueue(new Callback<List<ExamRoomResultStudent>>() {
@@ -220,14 +231,6 @@ public class TeacherRoomResultDetailActivity extends AppCompatActivity {
 
     private void processSnapshotData(List<ExamRoomResultStudent> snapshotList) {
         fullList.clear();
-        int totalParticipants = snapshotList.size();
-        int totalSubmitted = 0;
-        double sumScore = 0;
-        double maxS = -1.0;
-        double minS = 9999.0;
-
-        List<StudentResultItem> submittedItems = new ArrayList<>();
-
         for (ExamRoomResultStudent s : snapshotList) {
             StudentResultItem item = new StudentResultItem();
             item.studentId = s.studentId;
@@ -243,38 +246,10 @@ public class TeacherRoomResultDetailActivity extends AppCompatActivity {
             item.cheatLogsJsonStr = s.cheatLogsJson != null ? s.cheatLogsJson.toString() : null;
             item.answersJsonStr = s.answersJson != null ? s.answersJson.toString() : null;
 
-            if ("SUBMITTED".equalsIgnoreCase(s.status) || s.score != null) {
-                totalSubmitted++;
-                if (s.score != null) {
-                    sumScore += s.score;
-                    if (s.score > maxS) maxS = s.score;
-                    if (s.score < minS) minS = s.score;
-                    submittedItems.add(item);
-                }
-            }
+            item.snapshotViolations = s.leaveCount;
             fullList.add(item);
         }
-
-        int unsubmitted = Math.max(0, totalParticipants - totalSubmitted);
-        Double avgScore = null;
-
-        if (totalSubmitted > 0 && !submittedItems.isEmpty()) {
-            double avg = sumScore / submittedItems.size();
-            avgScore = Math.round(avg * 100.0) / 100.0;
-        }
-
-        binding.teacherTvSummaryCounts.setText("Tham gia: " + totalParticipants + " | Đã nộp: " + totalSubmitted + " | Chưa nộp: " + unsubmitted);
-        if (totalSubmitted > 0 && !submittedItems.isEmpty()) {
-            binding.teacherTvSummaryScores.setText("Điểm TB: " + avgScore);
-            binding.teacherTvSummaryHighest.setText(formatTopStudentsString("Sinh viên cao nhất", submittedItems, maxS));
-            binding.teacherTvSummaryLowest.setText(formatTopStudentsString("Sinh viên thấp nhất", submittedItems, minS));
-        } else {
-            binding.teacherTvSummaryScores.setText("Điểm TB: --");
-            binding.teacherTvSummaryHighest.setText("Sinh viên cao nhất: --");
-            binding.teacherTvSummaryLowest.setText("Sinh viên thấp nhất: --");
-        }
-
-        filterAndDisplay();
+        renderSummary();
     }
 
     private void processAndDisplayData(List<RoomParticipant> participants, List<Submission> submissions) {
@@ -315,43 +290,149 @@ public class TeacherRoomResultDetailActivity extends AppCompatActivity {
         fullList.clear();
         fullList.addAll(itemMap.values());
 
-        List<StudentResultItem> submittedItems = new ArrayList<>();
-        double sumScore = 0;
-        double maxS = -1.0;
-        double minS = 9999.0;
+        renderSummary();
+    }
 
+    private void renderSummary() {
+        int submitted = 0;
+        double sum = 0;
+        List<StudentResultItem> scored = new ArrayList<>();
+        double min = Double.POSITIVE_INFINITY;
+        double max = Double.NEGATIVE_INFINITY;
         for (StudentResultItem item : fullList) {
+            if (!item.isSubmitted()) continue;
+            submitted++;
             Double score = item.getScore();
-            if (score != null) {
-                sumScore += score;
-                if (score > maxS) maxS = score;
-                if (score < minS) minS = score;
-                submittedItems.add(item);
+            if (score == null) continue;
+            scored.add(item);
+            sum += score;
+            min = Math.min(min, score);
+            max = Math.max(max, score);
+        }
+        int size = fullList.size();
+        int percent = size == 0 ? 0 : Math.round(submitted * 100f / size);
+        binding.teacherTvSummaryCounts.setText(submitted + "/" + size + " đã nộp  •  "
+                + (size - submitted) + " chưa nộp");
+        String avg = scored.isEmpty() ? "—" : String.format(Locale.getDefault(), "%.2f", sum / scored.size());
+        binding.teacherTvSummaryScores.setText("Điểm TB " + avg + "  •  Hoàn thành " + percent + "%");
+        binding.teacherCompletion.setProgressCompat(percent, false);
+        extremes = scored.isEmpty() ? "Chưa có điểm" : formatTopStudentsString("Cao nhất", scored, max)
+                + "\n" + formatTopStudentsString("Thấp nhất", scored, min);
+        updateReportButtons();
+        filterAndDisplay();
+    }
+
+    private void updateReportButtons() {
+        boolean enabled = !fullList.isEmpty() && !binding.teacherSwipeRefresh.isRefreshing()
+                && reports.state.getValue() == ReportViewModel.State.IDLE;
+        binding.teacherBtnStats.setEnabled(enabled);
+        binding.teacherBtnExcel.setEnabled(enabled);
+    }
+
+    private void prepareReport(boolean excel) {
+        reports.prepare(api, roomName == null ? examTitle : roomName, examCode, fullList, excel);
+    }
+
+    private void onReportState(ReportViewModel.State state) {
+        updateReportButtons();
+        binding.teacherBtnExcel.setText(state == ReportViewModel.State.WRITING ? "Đang lưu…"
+                : state == ReportViewModel.State.LOADING ? "Đang tải…" : "Xuất Excel");
+        switch (state) {
+            case DISPLAY:
+                showStatistics(reports.report);
+                break;
+            case PICK_FILE:
+                reports.state.setValue(ReportViewModel.State.PICKING);
+                try {
+                    String code = examCode == null ? "ca-thi" : examCode.replaceAll("[^a-zA-Z0-9_-]", "_");
+                    saveExcel.launch("Bang-diem-" + code + ".xlsx");
+                } catch (android.content.ActivityNotFoundException e) {
+                    reports.state.setValue(ReportViewModel.State.WRITE_FAILED);
+                }
+                return;
+            case SAVED:
+                Toast.makeText(this, "Đã lưu bảng điểm Excel", Toast.LENGTH_SHORT).show();
+                break;
+            case LOAD_FAILED:
+                Toast.makeText(this, "Không tải được chi tiết bài thi. Hãy thử lại.", Toast.LENGTH_LONG).show();
+                break;
+            case WRITE_FAILED:
+                Toast.makeText(this, "Không ghi được tệp Excel. Hãy chọn lại vị trí lưu.", Toast.LENGTH_LONG).show();
+                break;
+            default:
+                return;
+        }
+        reports.state.setValue(ReportViewModel.State.IDLE);
+    }
+
+    private void showStatistics(RoomReport report) {
+        StringBuilder text = new StringBuilder(extremes).append("\n\nPhân bố điểm");
+        for (int i = 0; i < report.bands.length; i++) {
+            text.append("\n").append(RoomReport.BAND_NAMES[i]).append("   ·   ")
+                    .append(report.bands[i]).append(" bài");
+        }
+        text.append("\n\nChi tiết ").append(report.detailed).append("/").append(report.submitted)
+                .append(" bài đã nộp");
+        if (!report.questions.isEmpty()) text.append("\nSắp xếp từ tỷ lệ đúng thấp nhất");
+        for (RoomReport.QuestionStat q : report.hardestFirst()) {
+            text.append("\n\n").append(q.label).append("\n")
+                    .append(String.format(Locale.getDefault(), "%.1f%% đúng", q.percent()))
+                    .append("   ·   ").append(q.correct).append(" đúng, ").append(q.wrong())
+                    .append(" sai, ").append(q.blank).append(" bỏ trống");
+        }
+        android.widget.LinearLayout content = new android.widget.LinearLayout(this);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        content.setPadding(pad, 0, pad, pad);
+        TextView summary = new TextView(this);
+        summary.setText(text);
+        content.addView(summary);
+        content.addView(new ScoreDistributionChart(this, report.bands));
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Thống kê cả phòng")
+                .setView(content)
+                .setPositiveButton("Đóng", null)
+                .show();
+    }
+
+    private static final class ScoreDistributionChart extends View {
+        private static final String[] LABELS = {"< 5", "5 – 6,4", "6,5 – 7,9", "8 – 10"};
+        private final int[] counts;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final float density;
+        ScoreDistributionChart(android.content.Context context, int[] counts) {
+            super(context);
+            this.counts = counts.clone();
+            density = getResources().getDisplayMetrics().density;
+            setContentDescription("Biểu đồ phân bố điểm: " + counts[0] + ", " + counts[1] + ", " + counts[2] + ", " + counts[3] + " bài");
+        }
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(widthMeasureSpec, android.view.View.MeasureSpec.makeMeasureSpec((int) (164 * density), android.view.View.MeasureSpec.EXACTLY));
+        }
+        @Override protected void onDraw(android.graphics.Canvas canvas) {
+            super.onDraw(canvas);
+            int max = 1;
+            for (int count : counts) max = Math.max(max, count);
+            float labelWidth = 72 * density;
+            float right = getWidth() - 32 * density;
+            float row = 38 * density;
+            int[] colors = {0xffdc2626, 0xfff59e0b, 0xff2563eb, 0xff16a34a};
+            for (int i = 0; i < counts.length; i++) {
+                float y = (22 + i * row) * density;
+                paint.setColor(0xff334155);
+                paint.setTextSize(12 * density);
+                canvas.drawText(LABELS[i], 0, y + 4 * density, paint);
+                float left = labelWidth;
+                float available = Math.max(8, right - left);
+                paint.setColor(0xffe8ecf4);
+                canvas.drawRoundRect(left, y - 9 * density, right, y + 9 * density, 8 * density, 8 * density, paint);
+                paint.setColor(colors[i]);
+                float barRight = left + available * counts[i] / max;
+                if (counts[i] > 0) canvas.drawRoundRect(left, y - 9 * density, barRight, y + 9 * density, 8 * density, 8 * density, paint);
+                paint.setColor(0xff334155);
+                canvas.drawText(String.valueOf(counts[i]), right + 6 * density, y + 4 * density, paint);
             }
         }
-
-        int totalSubmitted = submittedItems.size();
-        int totalParticipants = fullList.size();
-        int unsubmitted = Math.max(0, totalParticipants - totalSubmitted);
-
-        Double avgScore = null;
-        if (totalSubmitted > 0) {
-            double avg = sumScore / totalSubmitted;
-            avgScore = Math.round(avg * 100.0) / 100.0;
-        }
-
-        binding.teacherTvSummaryCounts.setText("Tham gia: " + totalParticipants + " | Đã nộp: " + totalSubmitted + " | Chưa nộp: " + unsubmitted);
-        if (totalSubmitted > 0) {
-            binding.teacherTvSummaryScores.setText("Điểm TB: " + avgScore);
-            binding.teacherTvSummaryHighest.setText(formatTopStudentsString("Sinh viên cao nhất", submittedItems, maxS));
-            binding.teacherTvSummaryLowest.setText(formatTopStudentsString("Sinh viên thấp nhất", submittedItems, minS));
-        } else {
-            binding.teacherTvSummaryScores.setText("Điểm TB: --");
-            binding.teacherTvSummaryHighest.setText("Sinh viên cao nhất: --");
-            binding.teacherTvSummaryLowest.setText("Sinh viên thấp nhất: --");
-        }
-
-        filterAndDisplay();
     }
 
     private String getDisplayName(StudentResultItem item) {
@@ -693,6 +774,7 @@ public class TeacherRoomResultDetailActivity extends AppCompatActivity {
         Double snapshotScore;
         Integer snapshotTotalCorrect;
         Integer snapshotTotalQuestions;
+        Integer snapshotViolations;
         String snapshotStartedAt;
         String snapshotSubmittedAt;
         String cheatLogsJsonStr;
@@ -704,7 +786,8 @@ public class TeacherRoomResultDetailActivity extends AppCompatActivity {
         }
 
         boolean isSubmitted() {
-            return submission != null || "SUBMITTED".equalsIgnoreCase(participantStatus) || snapshotScore != null;
+            return submission != null ? !"IN_PROGRESS".equals(submission.status)
+                    : "SUBMITTED".equalsIgnoreCase(participantStatus) || snapshotScore != null;
         }
 
         String getStartedAt() {

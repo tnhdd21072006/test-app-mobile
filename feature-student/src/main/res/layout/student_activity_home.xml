@@ -379,6 +379,15 @@
                                 android:maxLines="1" />
 
                             <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_scan_room"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="48dp"
+                                android:text="Quét QR"
+                                android:textAllCaps="false"
+                                android:contentDescription="Quét mã QR phòng thi" />
+
+                            <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btn_join_room"
                                 android:layout_width="wrap_content"
                                 android:layout_height="48dp"

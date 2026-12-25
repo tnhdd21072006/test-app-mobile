@@ -25,6 +25,9 @@ android {
 }
 
 dependencies {
+    testImplementation libs.junit
+    testImplementation 'androidx.arch.core:core-testing:2.2.0'
+
     api libs.appcompat
     api libs.material
     api libs.constraintlayout

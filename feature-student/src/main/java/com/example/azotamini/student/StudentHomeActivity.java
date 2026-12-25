@@ -14,6 +14,7 @@ import com.example.azotamini.core.model.ExamRoom;
 import com.example.azotamini.core.model.RoomParticipant;
 import com.example.azotamini.core.model.Submission;
 import com.example.azotamini.core.network.RetrofitClient;
+import com.example.azotamini.core.session.ExamDraftStore;
 import com.example.azotamini.core.session.SessionManager;
 import com.example.azotamini.core.session.SingleSessionGuard;
 import com.example.azotamini.core.ui.EdgeToEdgeHelper;
@@ -41,6 +42,8 @@ public class StudentHomeActivity extends AppCompatActivity {
     private SingleSessionGuard sessionGuard;
     private StudentHistoryAdapter adapter;
     private List<Submission> historyList = new ArrayList<>();
+    private final androidx.activity.result.ActivityResultLauncher<String> chooseQrImage = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.GetContent(), this::decodeQrImage);
     
     private int currentTab = 0; // 0 = Home, 1 = History
 
@@ -82,6 +85,7 @@ public class StudentHomeActivity extends AppCompatActivity {
         binding.btnLogout.setOnClickListener(v -> confirmLogout());
 
         binding.btnJoinRoom.setOnClickListener(v -> joinRoom());
+        binding.btnScanRoom.setOnClickListener(v -> scanRoomQr());
 
         adapter = new StudentHistoryAdapter(historyList, s -> {
             Intent intent = new Intent(this, StudentSubmissionDetailActivity.class);
@@ -313,6 +317,15 @@ public class StudentHomeActivity extends AppCompatActivity {
         loadUserProfile();
         setJoinLoading(false);
         loadHistory();
+        String code = new ExamDraftStore(this, sessionManager.getUserId()).lastRoomCode();
+        if (code != null) {
+            com.google.android.material.snackbar.Snackbar.make(binding.getRoot(),
+                    "Có bài chưa nộp ở phòng " + code, com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                    .setAction("Tiếp tục", v -> {
+                        binding.etRoomCode.setText(code);
+                        joinRoom();
+                    }).show();
+        }
     }
 
     @Override
@@ -359,6 +372,71 @@ public class StudentHomeActivity extends AppCompatActivity {
                 .show();
     }
 
+    private void scanRoomQr() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Chọn mã QR phòng thi")
+                .setItems(new String[]{"Quét bằng camera", "Chọn ảnh từ thư viện"}, (dialog, choice) -> {
+                    if (choice == 0) {
+                        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(this)
+                                .startScan()
+                                .addOnSuccessListener(barcode -> handleRoomQr(barcode.getRawValue()))
+                                .addOnFailureListener(error -> {
+                                    if (!(error instanceof com.google.android.gms.common.api.ApiException)
+                                            || ((com.google.android.gms.common.api.ApiException) error).getStatusCode()
+                                            != com.google.android.gms.common.api.CommonStatusCodes.CANCELED) {
+                                        Toast.makeText(this, "Không quét được mã QR. Hãy thử lại.", Toast.LENGTH_LONG).show();
+                                    }
+                                });
+                    } else {
+                        chooseQrImage.launch("image/*");
+                    }
+                })
+                .show();
+    }
+
+    private void decodeQrImage(android.net.Uri imageUri) {
+        if (imageUri == null) return;
+        try {
+            com.google.mlkit.vision.common.InputImage image =
+                    com.google.mlkit.vision.common.InputImage.fromFilePath(this, imageUri);
+            com.google.mlkit.vision.barcode.BarcodeScannerOptions options =
+                    new com.google.mlkit.vision.barcode.BarcodeScannerOptions.Builder()
+                            .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+                            .build();
+            com.google.mlkit.vision.barcode.BarcodeScanner scanner =
+                    com.google.mlkit.vision.barcode.BarcodeScanning.getClient(options);
+            scanner.process(image)
+                    .addOnSuccessListener(codes -> {
+                        scanner.close();
+                        if (codes.isEmpty()) {
+                            Toast.makeText(this, "Ảnh không có mã QR hợp lệ.", Toast.LENGTH_LONG).show();
+                        } else {
+                            handleRoomQr(codes.get(0).getRawValue());
+                        }
+                    })
+                    .addOnFailureListener(error -> {
+                        scanner.close();
+                        Toast.makeText(this, "Không đọc được ảnh QR. Hãy chọn ảnh rõ hơn.", Toast.LENGTH_LONG).show();
+                    });
+        } catch (java.io.IOException error) {
+            Toast.makeText(this, "Không mở được ảnh đã chọn.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void handleRoomQr(String value) {
+        if (value == null) return;
+        String code = value.trim();
+        if (code.startsWith("azotamini://join/")) code = code.substring("azotamini://join/".length());
+        else if (code.startsWith("https://azotamini.app/join/")) code = code.substring("https://azotamini.app/join/".length());
+        code = code.replaceAll("[^A-Za-z0-9]", "").toUpperCase(java.util.Locale.ROOT);
+        if (code.length() != 6) {
+            Toast.makeText(this, "Mã QR phòng thi không hợp lệ.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        binding.etRoomCode.setText(code);
+        joinRoom();
+    }
+
     private void joinRoom() {
         if (isJoiningRoom) return;
 
@@ -390,6 +468,7 @@ public class StudentHomeActivity extends AppCompatActivity {
                     if (list != null && !list.isEmpty()) {
                         ExamRoom room = list.get(0);
                         if ("CLOSED".equalsIgnoreCase(room.status)) {
+                            new ExamDraftStore(StudentHomeActivity.this, studentId).forgetClosedRoom(code);
                             setJoinLoading(false);
                             binding.etRoomCode.setError("Phòng thi đã kết thúc.");
                             return;
@@ -398,6 +477,7 @@ public class StudentHomeActivity extends AppCompatActivity {
                         fetchExamDetailsAndCheckSubmission(room, code, studentId);
                     } else {
                         setJoinLoading(false);
+                        if (list != null) new ExamDraftStore(StudentHomeActivity.this, studentId).forgetClosedRoom(code);
                         binding.etRoomCode.setError("Mã phòng không tồn tại hoặc đã kết thúc.");
                     }
                 } else {
@@ -436,7 +516,10 @@ public class StudentHomeActivity extends AppCompatActivity {
     }
 
     private void checkSubmissionAndParticipant(ExamRoom room, String examTitle, String code, String studentId) {
-        RetrofitClient.getInstance(this).getRestApi().getSubmission("eq." + room.examId, "eq." + studentId, "eq." + code).enqueue(new Callback<List<Submission>>() {
+        Map<String, String> filters = new HashMap<>();
+        filters.put("p_exam_id", room.examId);
+        filters.put("p_code", code);
+        RetrofitClient.getInstance(this).getRestApi().studentResults(filters).enqueue(new Callback<List<Submission>>() {
             @Override
             public void onResponse(Call<List<Submission>> call, Response<List<Submission>> response) {
                 if (response.isSuccessful()) {
@@ -444,6 +527,7 @@ public class StudentHomeActivity extends AppCompatActivity {
                     if (list != null && !list.isEmpty()) {
                         Submission s = list.get(0);
                         if ("SUBMITTED".equals(s.status) || "GRADED".equals(s.status)) {
+                            new ExamDraftStore(StudentHomeActivity.this, studentId).clear(room.id, room.examId, code);
                             setJoinLoading(false);
                             Toast.makeText(StudentHomeActivity.this, "Bạn đã nộp bài thi này rồi.", Toast.LENGTH_LONG).show();
                             return;
@@ -623,8 +707,7 @@ public class StudentHomeActivity extends AppCompatActivity {
 
     private void loadHistory() {
         binding.swipeRefresh.setRefreshing(true);
-        String studentId = sessionManager.getUserId();
-        RetrofitClient.getInstance(this).getRestApi().getStudentHistory("eq." + studentId).enqueue(new Callback<List<Submission>>() {
+        RetrofitClient.getInstance(this).getRestApi().studentResults(java.util.Collections.emptyMap()).enqueue(new Callback<List<Submission>>() {
             @Override
             public void onResponse(Call<List<Submission>> call, Response<List<Submission>> response) {
                 binding.swipeRefresh.setRefreshing(false);

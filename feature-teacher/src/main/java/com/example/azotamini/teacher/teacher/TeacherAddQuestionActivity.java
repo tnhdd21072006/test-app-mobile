@@ -16,14 +16,11 @@ import com.example.azotamini.teacher.databinding.TeacherActivityAddQuestionBindi
 import java.util.ArrayList;
 import java.util.List;
 
-import retrofit2.Call;
-import retrofit2.Callback;
-import retrofit2.Response;
-
 public class TeacherAddQuestionActivity extends AppCompatActivity {
     private TeacherActivityAddQuestionBinding binding;
     private String examId;
     private int nextOrderIndex;
+    private String pendingQuestionId;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -42,7 +39,17 @@ public class TeacherAddQuestionActivity extends AppCompatActivity {
         }
         binding.teacherToolbar.setNavigationOnClickListener(v -> finish());
 
+        if (savedInstanceState != null) {
+            pendingQuestionId = savedInstanceState.getString("pendingQuestionId");
+            binding.teacherEtContent.setEnabled(pendingQuestionId == null);
+        }
         binding.teacherBtnSaveQ.setOnClickListener(v -> saveQuestion());
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        outState.putString("pendingQuestionId", pendingQuestionId);
+        super.onSaveInstanceState(outState);
     }
 
     private void saveQuestion() {
@@ -71,50 +78,26 @@ public class TeacherAddQuestionActivity extends AppCompatActivity {
         q.orderIndex = nextOrderIndex;
 
         SupabaseRestApi api = RetrofitClient.getInstance(this).getRestApi();
-        api.createQuestion("return=representation", q).enqueue(new Callback<List<Question>>() {
-            @Override
-            public void onResponse(Call<List<Question>> call, Response<List<Question>> response) {
-                if (response.isSuccessful() && response.body() != null && !response.body().isEmpty()) {
-                    String qId = response.body().get(0).id;
-                    saveOptions(api, qId, optA, optB, optC, optD, checkedId);
-                } else {
-                    binding.teacherBtnSaveQ.setEnabled(true);
-                    Toast.makeText(TeacherAddQuestionActivity.this, "Lỗi tạo câu hỏi", Toast.LENGTH_SHORT).show();
-                }
-            }
-
-            @Override
-            public void onFailure(Call<List<Question>> call, Throwable t) {
-                binding.teacherBtnSaveQ.setEnabled(true);
-                Toast.makeText(TeacherAddQuestionActivity.this, "Lỗi mạng", Toast.LENGTH_SHORT).show();
-            }
-        });
-    }
-
-    private void saveOptions(SupabaseRestApi api, String qId, String a, String b, String c, String d, int checkedId) {
+        q.id = pendingQuestionId;
         List<Option> options = new ArrayList<>();
-        options.add(createOpt(qId, a, checkedId == R.id.teacher_rb_a));
-        options.add(createOpt(qId, b, checkedId == R.id.teacher_rb_b));
-        options.add(createOpt(qId, c, checkedId == R.id.teacher_rb_c));
-        options.add(createOpt(qId, d, checkedId == R.id.teacher_rb_d));
+        options.add(createOpt(q.id, optA, checkedId == R.id.teacher_rb_a));
+        options.add(createOpt(q.id, optB, checkedId == R.id.teacher_rb_b));
+        options.add(createOpt(q.id, optC, checkedId == R.id.teacher_rb_c));
+        options.add(createOpt(q.id, optD, checkedId == R.id.teacher_rb_d));
 
-        api.createOptions(options).enqueue(new Callback<Void>() {
-            @Override
-            public void onResponse(Call<Void> call, Response<Void> response) {
-                if (response.isSuccessful()) {
-                    Toast.makeText(TeacherAddQuestionActivity.this, "Thêm câu hỏi thành công", Toast.LENGTH_SHORT).show();
-                    finish();
-                } else {
-                    binding.teacherBtnSaveQ.setEnabled(true);
-                    Toast.makeText(TeacherAddQuestionActivity.this, "Lỗi lưu đáp án", Toast.LENGTH_SHORT).show();
-                }
-            }
-
-            @Override
-            public void onFailure(Call<Void> call, Throwable t) {
-                binding.teacherBtnSaveQ.setEnabled(true);
-                Toast.makeText(TeacherAddQuestionActivity.this, "Lỗi mạng", Toast.LENGTH_SHORT).show();
-            }
+        binding.teacherEtContent.setEnabled(false);
+        QuestionWriter writer = new QuestionWriter(api, q, options);
+        writer.save(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            Toast.makeText(this, "Thêm câu hỏi thành công", Toast.LENGTH_SHORT).show();
+            finish();
+        }, () -> {
+            if (isFinishing() || isDestroyed()) return;
+            pendingQuestionId = writer.questionId();
+            binding.teacherEtContent.setEnabled(pendingQuestionId == null);
+            binding.teacherBtnSaveQ.setEnabled(true);
+            Toast.makeText(this, pendingQuestionId == null ? "Lỗi tạo câu hỏi" :
+                    "Chưa xác nhận được đáp án. Bấm lưu để thử lại.", Toast.LENGTH_LONG).show();
         });
     }
 
