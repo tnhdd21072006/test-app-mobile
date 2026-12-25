@@ -67,6 +67,8 @@ public class StudentExamRoomActivity extends AppCompatActivity {
     private Map<String, String> selectedOptions;
     private Set<String> uncertainIds;
     private Call<List<Question>> questionRequest;
+    private final android.os.Handler progressHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable progressRunnable = this::sendProgressToServer;
 
     private CountDownTimer timer;
     private boolean isSubmitted = false;
@@ -215,7 +217,7 @@ public class StudentExamRoomActivity extends AppCompatActivity {
 
         sender.status.observe(this, this::onSubmissionStatus);
         if (questionList.isEmpty()) loadQuestions();
-        else displayAttempt();
+        else syncServerClock(this::displayAttempt);
     }
 
     private void saveDraft() {
@@ -245,11 +247,9 @@ public class StudentExamRoomActivity extends AppCompatActivity {
                     showLoadError("Chưa tải được đề hợp lệ. Hãy thử lại hoặc liên hệ giáo viên.");
                     return;
                 }
+                questionList.clear();
                 questionList.addAll(response.body());
-                if (examStartedAtUtc == null) {
-                    progress.startedAt = examStartedAtUtc = DateTimeUtils.nowUtcIso();
-                }
-                displayAttempt();
+                syncServerClock(StudentExamRoomActivity.this::displayAttempt);
             }
 
             @Override
@@ -257,6 +257,60 @@ public class StudentExamRoomActivity extends AppCompatActivity {
                 if (!call.isCanceled() && !isFinishing() && !isDestroyed() && !isHandlingSessionKick) {
                     showLoadError("Lỗi mạng khi tải đề.");
                 }
+            }
+        });
+    }
+
+    private Map<String, Object> examContextRequest() {
+        Map<String, Object> request = new HashMap<>();
+        request.put("p_exam_id", examId);
+        request.put("p_room_code", roomCode);
+        return request;
+    }
+
+    private void syncServerClock(Runnable onReady) {
+        api.studentExamContext(examContextRequest()).enqueue(new Callback<com.google.gson.JsonObject>() {
+            @Override public void onResponse(Call<com.google.gson.JsonObject> call, Response<com.google.gson.JsonObject> response) {
+                if (isFinishing() || isDestroyed() || isHandlingSessionKick) return;
+                com.google.gson.JsonObject body = response.body();
+                if (!response.isSuccessful() || body == null || !body.has("started_at") || !body.has("server_now")) {
+                    showLoadError("Không nhận được thời gian thi từ máy chủ. Hãy thử lại.");
+                    return;
+                }
+                int serverMinutes = body.has("duration_minutes") ? body.get("duration_minutes").getAsInt() : durationMinutes;
+                durationMinutes = serverMinutes > 0 ? serverMinutes : durationMinutes;
+                examStartedAtUtc = body.get("started_at").getAsString();
+                progress.syncServerClock(examStartedAtUtc, body.get("server_now").getAsString(), durationMinutes,
+                        SystemClock.elapsedRealtime(), System.currentTimeMillis(), android.provider.Settings.Global.getInt(
+                                getContentResolver(), android.provider.Settings.Global.BOOT_COUNT, -1));
+                saveDraft();
+                if (onReady != null) onReady.run();
+            }
+            @Override public void onFailure(Call<com.google.gson.JsonObject> call, Throwable t) {
+                if (!isFinishing() && !isDestroyed()) showLoadError("Lỗi mạng khi đồng bộ thời gian thi.");
+            }
+        });
+    }
+
+    private void scheduleProgressSync() {
+        progressHandler.removeCallbacks(progressRunnable);
+        progressHandler.postDelayed(progressRunnable, 500);
+    }
+
+    private void sendProgressToServer() {
+        if (questionList.isEmpty() || progress.submittedAt != null) return;
+        Map<String, Object> request = new HashMap<>();
+        request.put("p_exam_id", examId);
+        request.put("p_room_code", roomCode);
+        request.put("p_current_question_index", currentQuestionIndex);
+        request.put("p_answered_count", selectedOptions.size());
+        request.put("p_flagged_count", uncertainIds.size());
+        api.updateExamProgress(request).enqueue(new Callback<Void>() {
+            @Override public void onResponse(Call<Void> call, Response<Void> response) {
+                if (!response.isSuccessful()) android.util.Log.w("ExamProgress", "Supabase progress update failed: " + response.code());
+            }
+            @Override public void onFailure(Call<Void> call, Throwable t) {
+                android.util.Log.w("ExamProgress", "Could not sync exam progress", t);
             }
         });
     }
@@ -339,9 +393,11 @@ public class StudentExamRoomActivity extends AppCompatActivity {
                 uncertainIds.remove(q.id);
             }
             saveDraft();
+            scheduleProgressSync();
         });
 
         binding.examTvQContent.setText(QuestionText.withoutNumber(q.content));
+        scheduleProgressSync();
         binding.examBtnPrev.setVisibility(currentQuestionIndex > 0 ? View.VISIBLE : View.INVISIBLE);
         binding.examBtnNext.setVisibility(currentQuestionIndex < questionList.size() - 1 ? View.VISIBLE : View.INVISIBLE);
 
@@ -829,6 +885,7 @@ public class StudentExamRoomActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         if (questionRequest != null) questionRequest.cancel();
+        progressHandler.removeCallbacks(progressRunnable);
         super.onDestroy();
         if (kickTimeoutRunnable != null) {
             kickTimeoutHandler.removeCallbacks(kickTimeoutRunnable);

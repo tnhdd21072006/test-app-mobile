@@ -119,6 +119,15 @@
                                 app:icon="@drawable/teacher_ic_copy" />
 
                             <com.google.android.material.button.MaterialButton
+                                android:id="@+id/teacher_btn_qr"
+                                style="@style/Widget.MaterialComponents.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="QR phòng"
+                                android:textAllCaps="false" />
+
+                            <com.google.android.material.button.MaterialButton
                                 android:id="@+id/teacher_btn_share"
                                 style="@style/Widget.MaterialComponents.Button.TextButton.Icon"
                                 android:layout_width="wrap_content"

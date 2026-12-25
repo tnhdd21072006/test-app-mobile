@@ -39,6 +39,13 @@ public class TeacherRoomStudentAdapter extends RecyclerView.Adapter<TeacherRoomS
         }
         
         holder.binding.teacherTvStudentEmail.setText(s.studentEmail != null ? s.studentEmail : s.studentId);
+        if ("IN_PROGRESS".equals(s.status)) {
+            holder.binding.teacherTvStudentProgress.setVisibility(android.view.View.VISIBLE);
+            holder.binding.teacherTvStudentProgress.setText("Đã làm " + s.answeredCount + " câu · đang ở câu " + (s.currentQuestionIndex + 1)
+                    + (s.flaggedCount > 0 ? " · đánh dấu " + s.flaggedCount : ""));
+        } else {
+            holder.binding.teacherTvStudentProgress.setVisibility(android.view.View.GONE);
+        }
         
         if ("WAITING".equals(s.status)) {
             holder.binding.teacherTvStudentStatus.setText("Đang chờ");

@@ -380,11 +380,59 @@ public class TeacherRoomResultDetailActivity extends AppCompatActivity {
                     .append("   ·   ").append(q.correct).append(" đúng, ").append(q.wrong())
                     .append(" sai, ").append(q.blank).append(" bỏ trống");
         }
+        android.widget.LinearLayout content = new android.widget.LinearLayout(this);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        content.setPadding(pad, 0, pad, pad);
+        TextView summary = new TextView(this);
+        summary.setText(text);
+        content.addView(summary);
+        content.addView(new ScoreDistributionChart(this, report.bands));
         new MaterialAlertDialogBuilder(this)
                 .setTitle("Thống kê cả phòng")
-                .setMessage(text)
+                .setView(content)
                 .setPositiveButton("Đóng", null)
                 .show();
+    }
+
+    private static final class ScoreDistributionChart extends View {
+        private static final String[] LABELS = {"< 5", "5 – 6,4", "6,5 – 7,9", "8 – 10"};
+        private final int[] counts;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final float density;
+        ScoreDistributionChart(android.content.Context context, int[] counts) {
+            super(context);
+            this.counts = counts.clone();
+            density = getResources().getDisplayMetrics().density;
+            setContentDescription("Biểu đồ phân bố điểm: " + counts[0] + ", " + counts[1] + ", " + counts[2] + ", " + counts[3] + " bài");
+        }
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(widthMeasureSpec, android.view.View.MeasureSpec.makeMeasureSpec((int) (164 * density), android.view.View.MeasureSpec.EXACTLY));
+        }
+        @Override protected void onDraw(android.graphics.Canvas canvas) {
+            super.onDraw(canvas);
+            int max = 1;
+            for (int count : counts) max = Math.max(max, count);
+            float labelWidth = 72 * density;
+            float right = getWidth() - 32 * density;
+            float row = 38 * density;
+            int[] colors = {0xffdc2626, 0xfff59e0b, 0xff2563eb, 0xff16a34a};
+            for (int i = 0; i < counts.length; i++) {
+                float y = (22 + i * row) * density;
+                paint.setColor(0xff334155);
+                paint.setTextSize(12 * density);
+                canvas.drawText(LABELS[i], 0, y + 4 * density, paint);
+                float left = labelWidth;
+                float available = Math.max(8, right - left);
+                paint.setColor(0xffe8ecf4);
+                canvas.drawRoundRect(left, y - 9 * density, right, y + 9 * density, 8 * density, 8 * density, paint);
+                paint.setColor(colors[i]);
+                float barRight = left + available * counts[i] / max;
+                if (counts[i] > 0) canvas.drawRoundRect(left, y - 9 * density, barRight, y + 9 * density, 8 * density, 8 * density, paint);
+                paint.setColor(0xff334155);
+                canvas.drawText(String.valueOf(counts[i]), right + 6 * density, y + 4 * density, paint);
+            }
+        }
     }
 
     private String getDisplayName(StudentResultItem item) {

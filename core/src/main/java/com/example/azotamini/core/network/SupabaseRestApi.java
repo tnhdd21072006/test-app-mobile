@@ -93,6 +93,12 @@ public interface SupabaseRestApi {
     @POST("rest/v1/rpc/student_exam_questions")
     Call<List<Question>> studentExamQuestions(@Body Map<String, Object> room);
 
+    @POST("rest/v1/rpc/student_exam_context")
+    Call<com.google.gson.JsonObject> studentExamContext(@Body Map<String, Object> room);
+
+    @POST("rest/v1/rpc/update_exam_progress")
+    Call<Void> updateExamProgress(@Body Map<String, Object> progress);
+
     @POST("rest/v1/rpc/grade_exam")
     Call<Submission> gradeExam(@Body Map<String, Object> attempt);
 

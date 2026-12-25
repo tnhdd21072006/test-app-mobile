@@ -34,4 +34,5 @@ android {
 dependencies {
     implementation project(':core')
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    implementation 'com.google.zxing:core:3.5.3'
 }

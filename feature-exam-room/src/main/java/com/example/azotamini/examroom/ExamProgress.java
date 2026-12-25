@@ -74,6 +74,17 @@ final class ExamProgress {
     }
 
     // elapsedRealtime survives process death but resets when Android restarts.
+    void syncServerClock(String startedAt, String serverNow, int minutes, long elapsedNow, long wallNow, int currentBoot) {
+        Long started = com.example.azotamini.core.utils.DateTimeUtils.parseIsoToEpochMillis(startedAt);
+        Long server = com.example.azotamini.core.utils.DateTimeUtils.parseIsoToEpochMillis(serverNow);
+        if (started == null || server == null || minutes <= 0) return;
+        long remaining = Math.max(0L, Math.min(minutes * 60_000L, started + minutes * 60_000L - server));
+        this.startedAt = startedAt;
+        this.deadlineMillis = elapsedNow + remaining;
+        this.wallDeadlineMillis = wallNow + remaining;
+        this.boot = currentBoot;
+    }
+
     long remainingMillis(long now, int minutes, long wallNow, int currentBoot) {
         if (wallDeadlineMillis != 0 && (currentBoot != boot || currentBoot < 0)) {
             long remaining = Math.min(minutes * 60_000L, Math.max(0, wallDeadlineMillis - wallNow));

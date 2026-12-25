@@ -45,6 +45,14 @@ import retrofit2.Response;
 
 public class TeacherRoomLobbyActivity extends AppCompatActivity {
     private static final String TAG = "TeacherRoomLobby";
+    private android.graphics.Bitmap pendingQrSave;
+    private final androidx.activity.result.ActivityResultLauncher<String> storagePermission = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(), granted -> {
+                android.graphics.Bitmap bitmap = pendingQrSave;
+                pendingQrSave = null;
+                if (granted && bitmap != null) saveRoomQrToGallery(bitmap);
+                else Toast.makeText(this, "Cần quyền lưu ảnh trên Android phiên bản cũ.", Toast.LENGTH_LONG).show();
+            });
 
     private TeacherActivityRoomLobbyBinding binding;
     private SupabaseRestApi api;
@@ -292,6 +300,8 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
             Toast.makeText(this, "Đã copy mã: " + examCode, Toast.LENGTH_SHORT).show();
         });
 
+        binding.teacherBtnQr.setOnClickListener(v -> showRoomQr());
+
         binding.teacherBtnShare.setOnClickListener(v -> {
             Intent shareIntent = new Intent(Intent.ACTION_SEND);
             shareIntent.setType("text/plain");
@@ -371,6 +381,90 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
                 confirmEndRoom();
             }
         });
+    }
+
+    private void showRoomQr() {
+        if (examCode == null || examCode.trim().isEmpty()) {
+            Toast.makeText(this, "Chưa có mã phòng để tạo QR.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            int size = (int) (240 * getResources().getDisplayMetrics().density);
+            com.google.zxing.common.BitMatrix matrix = new com.google.zxing.qrcode.QRCodeWriter().encode(
+                    examCode, com.google.zxing.BarcodeFormat.QR_CODE, size, size);
+            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.RGB_565);
+            for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
+                bitmap.setPixel(x, y, matrix.get(x, y) ? android.graphics.Color.BLACK : android.graphics.Color.WHITE);
+            }
+            android.widget.ImageView image = new android.widget.ImageView(this);
+            image.setImageBitmap(bitmap);
+            image.setContentDescription("Mã QR phòng thi " + examCode);
+            image.setPadding(16, 16, 16, 16);
+            new MaterialAlertDialogBuilder(this).setTitle("Quét để vào phòng " + examCode)
+                    .setView(image)
+                    .setPositiveButton("Lưu QR vào thư viện", (dialog, which) -> saveRoomQr(bitmap))
+                    .setNegativeButton("Đóng", null)
+                    .show();
+        } catch (com.google.zxing.WriterException error) {
+            Toast.makeText(this, "Không tạo được mã QR.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void saveRoomQr(android.graphics.Bitmap bitmap) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q
+                && androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            pendingQrSave = bitmap;
+            storagePermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
+            return;
+        }
+        saveRoomQrToGallery(bitmap);
+    }
+
+    private void saveRoomQrToGallery(android.graphics.Bitmap bitmap) {
+        String fileName = "AzotaMini_QR_" + examCode + "_" + System.currentTimeMillis() + ".png";
+        android.net.Uri savedUri = null;
+        try {
+            java.io.OutputStream output;
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.content.ContentValues values = new android.content.ContentValues();
+                values.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, fileName);
+                values.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png");
+                values.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,
+                        android.os.Environment.DIRECTORY_PICTURES + "/AzotaMini");
+                values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 1);
+                savedUri = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (savedUri == null) throw new java.io.IOException("Không tạo được mục ảnh trong thư viện.");
+                output = getContentResolver().openOutputStream(savedUri);
+            } else {
+                java.io.File folder = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(
+                        android.os.Environment.DIRECTORY_PICTURES), "AzotaMini");
+                if (!folder.exists() && !folder.mkdirs()) throw new java.io.IOException("Không tạo được thư mục ảnh.");
+                java.io.File file = new java.io.File(folder, fileName);
+                savedUri = android.net.Uri.fromFile(file);
+                output = new java.io.FileOutputStream(file);
+            }
+            if (output == null) throw new java.io.IOException("Không mở được tệp ảnh.");
+            try (java.io.OutputStream stream = output) {
+                if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)) {
+                    throw new java.io.IOException("Không ghi được ảnh QR.");
+                }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.content.ContentValues ready = new android.content.ContentValues();
+                ready.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0);
+                getContentResolver().update(savedUri, ready, null, null);
+            } else {
+                android.media.MediaScannerConnection.scanFile(this, new String[]{savedUri.getPath()},
+                        new String[]{"image/png"}, null);
+            }
+            Toast.makeText(this, "Đã lưu QR vào Ảnh/AzotaMini.", Toast.LENGTH_LONG).show();
+        } catch (java.io.IOException | RuntimeException error) {
+            if (savedUri != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                getContentResolver().delete(savedUri, null, null);
+            }
+            Toast.makeText(this, "Không lưu được ảnh QR: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void toggleRoomOpenStatus() {

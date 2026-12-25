@@ -42,6 +42,8 @@ public class StudentHomeActivity extends AppCompatActivity {
     private SingleSessionGuard sessionGuard;
     private StudentHistoryAdapter adapter;
     private List<Submission> historyList = new ArrayList<>();
+    private final androidx.activity.result.ActivityResultLauncher<String> chooseQrImage = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.GetContent(), this::decodeQrImage);
     
     private int currentTab = 0; // 0 = Home, 1 = History
 
@@ -83,6 +85,7 @@ public class StudentHomeActivity extends AppCompatActivity {
         binding.btnLogout.setOnClickListener(v -> confirmLogout());
 
         binding.btnJoinRoom.setOnClickListener(v -> joinRoom());
+        binding.btnScanRoom.setOnClickListener(v -> scanRoomQr());
 
         adapter = new StudentHistoryAdapter(historyList, s -> {
             Intent intent = new Intent(this, StudentSubmissionDetailActivity.class);
@@ -367,6 +370,71 @@ public class StudentHomeActivity extends AppCompatActivity {
                     finish();
                 })
                 .show();
+    }
+
+    private void scanRoomQr() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Chọn mã QR phòng thi")
+                .setItems(new String[]{"Quét bằng camera", "Chọn ảnh từ thư viện"}, (dialog, choice) -> {
+                    if (choice == 0) {
+                        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(this)
+                                .startScan()
+                                .addOnSuccessListener(barcode -> handleRoomQr(barcode.getRawValue()))
+                                .addOnFailureListener(error -> {
+                                    if (!(error instanceof com.google.android.gms.common.api.ApiException)
+                                            || ((com.google.android.gms.common.api.ApiException) error).getStatusCode()
+                                            != com.google.android.gms.common.api.CommonStatusCodes.CANCELED) {
+                                        Toast.makeText(this, "Không quét được mã QR. Hãy thử lại.", Toast.LENGTH_LONG).show();
+                                    }
+                                });
+                    } else {
+                        chooseQrImage.launch("image/*");
+                    }
+                })
+                .show();
+    }
+
+    private void decodeQrImage(android.net.Uri imageUri) {
+        if (imageUri == null) return;
+        try {
+            com.google.mlkit.vision.common.InputImage image =
+                    com.google.mlkit.vision.common.InputImage.fromFilePath(this, imageUri);
+            com.google.mlkit.vision.barcode.BarcodeScannerOptions options =
+                    new com.google.mlkit.vision.barcode.BarcodeScannerOptions.Builder()
+                            .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+                            .build();
+            com.google.mlkit.vision.barcode.BarcodeScanner scanner =
+                    com.google.mlkit.vision.barcode.BarcodeScanning.getClient(options);
+            scanner.process(image)
+                    .addOnSuccessListener(codes -> {
+                        scanner.close();
+                        if (codes.isEmpty()) {
+                            Toast.makeText(this, "Ảnh không có mã QR hợp lệ.", Toast.LENGTH_LONG).show();
+                        } else {
+                            handleRoomQr(codes.get(0).getRawValue());
+                        }
+                    })
+                    .addOnFailureListener(error -> {
+                        scanner.close();
+                        Toast.makeText(this, "Không đọc được ảnh QR. Hãy chọn ảnh rõ hơn.", Toast.LENGTH_LONG).show();
+                    });
+        } catch (java.io.IOException error) {
+            Toast.makeText(this, "Không mở được ảnh đã chọn.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void handleRoomQr(String value) {
+        if (value == null) return;
+        String code = value.trim();
+        if (code.startsWith("azotamini://join/")) code = code.substring("azotamini://join/".length());
+        else if (code.startsWith("https://azotamini.app/join/")) code = code.substring("https://azotamini.app/join/".length());
+        code = code.replaceAll("[^A-Za-z0-9]", "").toUpperCase(java.util.Locale.ROOT);
+        if (code.length() != 6) {
+            Toast.makeText(this, "Mã QR phòng thi không hợp lệ.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        binding.etRoomCode.setText(code);
+        joinRoom();
     }
 
     private void joinRoom() {

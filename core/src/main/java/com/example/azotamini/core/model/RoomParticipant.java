@@ -27,5 +27,20 @@ public class RoomParticipant {
     @SerializedName("joined_at")
     public String joinedAt;
 
+    @SerializedName("current_question_index")
+    public int currentQuestionIndex;
+
+    @SerializedName("answered_count")
+    public int answeredCount;
+
+    @SerializedName("flagged_count")
+    public int flaggedCount;
+
+    @SerializedName("progress_updated_at")
+    public String progressUpdatedAt;
+
+    @SerializedName("exam_started_at")
+    public String examStartedAt;
+
     public RoomParticipant() {}
 }
