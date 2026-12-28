@@ -294,23 +294,10 @@ public class TeacherExamDetailActivity extends AppCompatActivity {
     }
 
     private void changeExamStatus() {
-        if (questionList.isEmpty()) {
-            Toast.makeText(this, "Đề thi phải có ít nhất 1 câu hỏi để mở phòng thi", Toast.LENGTH_SHORT).show();
+        String validationError = ExamValidation.validateForRoom(questionList);
+        if (validationError != null) {
+            Toast.makeText(this, validationError, Toast.LENGTH_SHORT).show();
             return;
-        }
-        for (Question q : questionList) {
-            if (q.options == null || q.options.size() < 2) {
-                Toast.makeText(this, "Câu hỏi phải có ít nhất 2 đáp án", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            int correctCount = 0;
-            for (Option o : q.options) {
-                if (o.isCorrect != null && o.isCorrect) correctCount++;
-            }
-            if (correctCount != 1) {
-                Toast.makeText(this, "Mỗi câu hỏi phải có đúng 1 đáp án đúng", Toast.LENGTH_SHORT).show();
-                return;
-            }
         }
         showOpenRoomDialog();
     }
@@ -770,8 +757,6 @@ public class TeacherExamDetailActivity extends AppCompatActivity {
         EditText[] etOpts = {etA, etB, etC, etD};
         String[] labels = {"A", "B", "C", "D"};
 
-        rbA.setChecked(true);
-
         View.OnClickListener rbClickListener = v -> {
             for (int i = 0; i < rbs.length; i++) {
                 rbs[i].setChecked(rbs[i] == v);
@@ -919,7 +904,7 @@ public class TeacherExamDetailActivity extends AppCompatActivity {
         etContent.setText(question.content != null ? question.content : "");
 
         List<Option> opts = question.options != null ? question.options : new ArrayList<>();
-        int preSelectedCorrectIndex = 0;
+        int preSelectedCorrectIndex = -1;
         for (int i = 0; i < rbs.length; i++) {
             if (i < opts.size()) {
                 Option opt = opts.get(i);

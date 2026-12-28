@@ -20,6 +20,7 @@ import com.example.azotamini.core.auth.LogoutHelper;
 import com.example.azotamini.core.model.Exam;
 import com.example.azotamini.core.model.ExamRoom;
 import com.example.azotamini.core.model.ExamRoomSession;
+import com.example.azotamini.core.model.Question;
 import com.example.azotamini.core.network.RetrofitClient;
 import com.example.azotamini.core.network.SupabaseRestApi;
 import com.example.azotamini.core.session.SessionManager;
@@ -734,10 +735,57 @@ public class TeacherDashboardActivity extends AppCompatActivity {
                 return;
             }
 
-            dialog.dismiss();
-            String newRoomCode = generateRandomCode();
-            openRoom(selectedExam[0], roomName, swShuffleQ.isChecked(), swShuffleO.isChecked(), newRoomCode, 0);
+            validateAndOpenRoom(dialog, selectedExam[0], roomName, swShuffleQ.isChecked(), swShuffleO.isChecked());
         });
+    }
+
+    private void validateAndOpenRoom(AlertDialog dialog, Exam exam, String roomName, boolean shuffleQ, boolean shuffleO) {
+        if (exam.id == null || exam.id.trim().isEmpty()) {
+            Toast.makeText(this, "Thiếu ID đề thi", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.widget.Button openButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (openButton != null) {
+            openButton.setEnabled(false);
+            openButton.setText("Đang kiểm tra...");
+        }
+        api.getQuestionsWithOptions("eq." + exam.id).enqueue(new Callback<List<Question>>() {
+            @Override
+            public void onResponse(Call<List<Question>> call, Response<List<Question>> response) {
+                if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
+                if (!response.isSuccessful() || response.body() == null) {
+                    resetOpenRoomButton(openButton);
+                    Toast.makeText(TeacherDashboardActivity.this, "Không thể kiểm tra câu hỏi của đề thi. Vui lòng thử lại.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String validationError = ExamValidation.validateForRoom(response.body());
+                if (validationError != null) {
+                    resetOpenRoomButton(openButton);
+                    new MaterialAlertDialogBuilder(TeacherDashboardActivity.this)
+                            .setTitle("Chưa thể mở phòng thi")
+                            .setMessage(validationError + ". Vui lòng vào chi tiết đề thi để bổ sung trước khi mở phòng.")
+                            .setPositiveButton("Đóng", null)
+                            .show();
+                    return;
+                }
+                dialog.dismiss();
+                openRoom(exam, roomName, shuffleQ, shuffleO, generateRandomCode(), 0);
+            }
+
+            @Override
+            public void onFailure(Call<List<Question>> call, Throwable t) {
+                if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
+                resetOpenRoomButton(openButton);
+                Toast.makeText(TeacherDashboardActivity.this, "Lỗi mạng khi kiểm tra đề thi", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void resetOpenRoomButton(android.widget.Button openButton) {
+        if (openButton != null) {
+            openButton.setEnabled(true);
+            openButton.setText("Mở phòng");
+        }
     }
 
     private void openRoom(Exam exam, String roomName, boolean shuffleQ, boolean shuffleO, String newRoomCode, int retryCount) {

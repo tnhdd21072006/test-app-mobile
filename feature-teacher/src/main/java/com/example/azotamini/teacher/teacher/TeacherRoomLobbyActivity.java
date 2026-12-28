@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.example.azotamini.core.model.ExamRoom;
 import com.example.azotamini.core.model.ExamRoomSession;
+import com.example.azotamini.core.model.Question;
 import com.example.azotamini.core.model.RoomParticipant;
 import com.example.azotamini.core.model.Submission;
 import com.example.azotamini.core.network.RetrofitClient;
@@ -45,6 +46,7 @@ import retrofit2.Response;
 
 public class TeacherRoomLobbyActivity extends AppCompatActivity {
     private static final String TAG = "TeacherRoomLobby";
+    private boolean isStartingExam = false;
     private android.graphics.Bitmap pendingQrSave;
     private final androidx.activity.result.ActivityResultLauncher<String> storagePermission = registerForActivityResult(
             new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(), granted -> {
@@ -225,8 +227,8 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
             binding.teacherSwShuffleO.setEnabled(true);
             binding.teacherSwAllowViewAnswers.setEnabled(true);
             binding.teacherBtnEditDuration.setVisibility(View.VISIBLE);
-            binding.teacherBtnStartExam.setEnabled(true);
-            binding.teacherBtnStartExam.setText("Bắt đầu thi");
+            binding.teacherBtnStartExam.setEnabled(!isStartingExam);
+            binding.teacherBtnStartExam.setText(isStartingExam ? "Đang kiểm tra..." : "Bắt đầu thi");
         }
 
         if ("CLOSED".equals(examStatus)) {
@@ -508,10 +510,62 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
     }
 
     private void startExam() {
+        if (isStartingExam || isStarted || "CLOSED".equals(examStatus)) return;
         if (roomId == null) {
             Toast.makeText(this, "Thiếu ID phòng thi", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (examId == null || examId.trim().isEmpty()) {
+            Toast.makeText(this, "Thiếu ID đề thi", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        isStartingExam = true;
+        binding.teacherBtnStartExam.setEnabled(false);
+        binding.teacherBtnStartExam.setText("Đang kiểm tra...");
+
+        api.getQuestionsWithOptions("eq." + examId).enqueue(new Callback<List<Question>>() {
+            @Override
+            public void onResponse(Call<List<Question>> call, Response<List<Question>> response) {
+                if (isFinishing() || isDestroyed()) return;
+                if (isStarted || "CLOSED".equals(examStatus)) {
+                    resetStartExamButton();
+                    return;
+                }
+                if (!response.isSuccessful() || response.body() == null) {
+                    resetStartExamButton();
+                    Toast.makeText(TeacherRoomLobbyActivity.this, "Không thể kiểm tra câu hỏi của đề thi. Vui lòng thử lại.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String validationError = ExamValidation.validateForRoom(response.body());
+                if (validationError != null) {
+                    resetStartExamButton();
+                    new MaterialAlertDialogBuilder(TeacherRoomLobbyActivity.this)
+                            .setTitle("Chưa thể bắt đầu thi")
+                            .setMessage(validationError + ". Vui lòng kiểm tra lại đề thi trước khi bắt đầu.")
+                            .setPositiveButton("Đóng", null)
+                            .show();
+                    return;
+                }
+                sendStartExamUpdate();
+            }
+
+            @Override
+            public void onFailure(Call<List<Question>> call, Throwable t) {
+                if (isFinishing() || isDestroyed()) return;
+                resetStartExamButton();
+                if (!isStarted && !"CLOSED".equals(examStatus)) {
+                    Toast.makeText(TeacherRoomLobbyActivity.this, "Lỗi mạng khi kiểm tra đề thi", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+    }
+
+    private void resetStartExamButton() {
+        isStartingExam = false;
+        updateHeaderAndBadges();
+    }
+
+    private void sendStartExamUpdate() {
         Map<String, Object> update = new HashMap<>();
         update.put("is_started", true);
         update.put("status", "IN_PROGRESS");
@@ -523,12 +577,15 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
         api.updateExamRoom("return=representation", "eq." + roomId, update).enqueue(new Callback<List<ExamRoom>>() {
             @Override
             public void onResponse(Call<List<ExamRoom>> call, Response<List<ExamRoom>> response) {
+                if (isFinishing() || isDestroyed()) return;
                 if (response.isSuccessful()) {
+                    isStartingExam = false;
                     isStarted = true;
                     examStatus = "IN_PROGRESS";
                     updateHeaderAndBadges();
                     Toast.makeText(TeacherRoomLobbyActivity.this, "Đã bắt đầu thi", Toast.LENGTH_SHORT).show();
                 } else {
+                    resetStartExamButton();
                     String error = "";
                     try { if (response.errorBody() != null) error = response.errorBody().string(); } catch (Exception ignored) {}
                     new MaterialAlertDialogBuilder(TeacherRoomLobbyActivity.this)
@@ -540,6 +597,8 @@ public class TeacherRoomLobbyActivity extends AppCompatActivity {
 
             @Override
             public void onFailure(Call<List<ExamRoom>> call, Throwable t) {
+                if (isFinishing() || isDestroyed()) return;
+                resetStartExamButton();
                 Toast.makeText(TeacherRoomLobbyActivity.this, "Lỗi mạng", Toast.LENGTH_SHORT).show();
             }
         });
