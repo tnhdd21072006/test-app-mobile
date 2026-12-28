@@ -18,6 +18,9 @@ import com.example.azotamini.teacher.databinding.TeacherItemExamBinding;
 
 import java.util.List;
 
+/**
+ * Adapter RecyclerView hiển thị danh sách các đề thi và phòng thi do giáo viên quản lý trong Dashboard.
+ */
 public class TeacherExamAdapter extends RecyclerView.Adapter<TeacherExamAdapter.ExamViewHolder> {
 
     private final List<Exam> exams;

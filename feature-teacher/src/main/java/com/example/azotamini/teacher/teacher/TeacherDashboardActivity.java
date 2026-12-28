@@ -42,6 +42,11 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Màn hình Bảng điều khiển dành cho Giáo viên (Teacher Dashboard Activity).
+ * Quản lý danh sách đề thi (tạo đề thi mới, chỉnh sửa, xóa đề thi),
+ * quản lý danh sách phòng thi đã đóng (xem báo cáo kết quả phiên) và tìm kiếm/sắp xếp đề thi.
+ */
 public class TeacherDashboardActivity extends AppCompatActivity {
     private TeacherActivityDashboardBinding binding;
     private SessionManager sessionManager;

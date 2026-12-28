@@ -31,6 +31,13 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Màn hình xem Chi tiết bài nộp của Sinh viên (Student Submission Detail Activity).
+ * Hiển thị 3 tab chính:
+ * 1. Tổng quan: Điểm số, số câu đúng/sai, thời gian làm bài, tổng số vi phạm.
+ * 2. Chi tiết câu hỏi: Xem lại các câu hỏi và đáp án đã chọn (nếu bài thi cho phép xem đáp án).
+ * 3. Gian lận: Lịch sử ghi nhận các lượt rời ứng dụng/chuyển tab trong lúc thi.
+ */
 public class StudentSubmissionDetailActivity extends AppCompatActivity {
 
     private static final String TAG = "StudentSubDetail";

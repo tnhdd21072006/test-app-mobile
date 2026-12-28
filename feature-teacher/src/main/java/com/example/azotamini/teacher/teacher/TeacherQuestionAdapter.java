@@ -17,6 +17,9 @@ import com.example.azotamini.teacher.databinding.TeacherItemQuestionBinding;
 
 import java.util.List;
 
+/**
+ * Adapter RecyclerView hiển thị danh sách câu hỏi và các phương án trong màn hình Chi tiết Đề thi của giáo viên.
+ */
 public class TeacherQuestionAdapter extends RecyclerView.Adapter<TeacherQuestionAdapter.QuestionViewHolder> {
     private final List<Question> questions;
     private final boolean isDraft;

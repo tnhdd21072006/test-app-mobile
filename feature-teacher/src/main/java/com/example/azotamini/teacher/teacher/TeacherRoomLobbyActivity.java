@@ -44,6 +44,11 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Màn hình Sảnh Phòng thi trực tuyến dành cho Giáo viên (Teacher Room Lobby Activity).
+ * Giám sát danh sách thí sinh trong phòng thi theo thời gian thực (Realtime Postgres Listener),
+ * hiển thị mã QR tham gia phòng thi, theo dõi tiến độ câu hỏi của từng sinh viên và bấm đóng/kết thúc phòng thi.
+ */
 public class TeacherRoomLobbyActivity extends AppCompatActivity {
     private static final String TAG = "TeacherRoomLobby";
     private boolean isStartingExam = false;

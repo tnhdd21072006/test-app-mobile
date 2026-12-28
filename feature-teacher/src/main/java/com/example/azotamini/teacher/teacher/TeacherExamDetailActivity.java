@@ -37,6 +37,11 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Màn hình Chi tiết Đề thi dành cho Giáo viên (Teacher Exam Detail Activity).
+ * Quản lý danh sách câu hỏi trong đề thi (thêm mới, chỉnh sửa, xóa câu hỏi),
+ * cấu hình mở phòng thi (mã phòng, xáo câu hỏi/đáp án, thời gian thi) và tạo mã phòng thi ngẫu nhiên.
+ */
 public class TeacherExamDetailActivity extends AppCompatActivity {
     private TeacherActivityExamDetailBinding binding;
     private SessionManager sessionManager;
@@ -1014,6 +1019,7 @@ public class TeacherExamDetailActivity extends AppCompatActivity {
     private void saveOptionsForEdit(AlertDialog dialog, Question question, List<Option> opts, EditText[] etOpts, int finalCorrectIndex) {
         List<OptionUpdate> updatesToPerform = new ArrayList<>();
         List<Option> newOptionsToCreate = new ArrayList<>();
+        List<String> optionsToDelete = new ArrayList<>();
 
         for (int i = 0; i < etOpts.length; i++) {
             String optText = etOpts[i].getText().toString().trim();
@@ -1022,10 +1028,14 @@ public class TeacherExamDetailActivity extends AppCompatActivity {
             if (i < opts.size()) {
                 Option existingOpt = opts.get(i);
                 if (existingOpt.id != null && !existingOpt.id.isEmpty()) {
-                    java.util.Map<String, Object> oMap = new java.util.HashMap<>();
-                    oMap.put("content", optText);
-                    oMap.put("is_correct", isCorrect);
-                    updatesToPerform.add(new OptionUpdate(existingOpt.id, oMap));
+                    if (optText.isEmpty()) {
+                        optionsToDelete.add(existingOpt.id);
+                    } else {
+                        java.util.Map<String, Object> oMap = new java.util.HashMap<>();
+                        oMap.put("content", optText);
+                        oMap.put("is_correct", isCorrect);
+                        updatesToPerform.add(new OptionUpdate(existingOpt.id, oMap));
+                    }
                 } else if (!optText.isEmpty()) {
                     newOptionsToCreate.add(createOpt(question.id, optText, isCorrect));
                 }
@@ -1036,7 +1046,7 @@ public class TeacherExamDetailActivity extends AppCompatActivity {
             }
         }
 
-        int totalTasks = updatesToPerform.size() + (newOptionsToCreate.isEmpty() ? 0 : 1);
+        int totalTasks = updatesToPerform.size() + (newOptionsToCreate.isEmpty() ? 0 : 1) + optionsToDelete.size();
         if (totalTasks == 0) {
             dialog.dismiss();
             Toast.makeText(this, "Đã cập nhật câu hỏi", Toast.LENGTH_SHORT).show();
@@ -1093,6 +1103,22 @@ public class TeacherExamDetailActivity extends AppCompatActivity {
                     if (!response.isSuccessful()) {
                         hasError.set(true);
                     }
+                    onTaskDone.run();
+                }
+
+                @Override
+                public void onFailure(Call<Void> call, Throwable t) {
+                    hasError.set(true);
+                    onTaskDone.run();
+                }
+            });
+        }
+        
+        for (String optId : optionsToDelete) {
+            api.deleteOption("eq." + optId).enqueue(new Callback<Void>() {
+                @Override
+                public void onResponse(Call<Void> call, Response<Void> response) {
+                    if (!response.isSuccessful()) hasError.set(true);
                     onTaskDone.run();
                 }
 

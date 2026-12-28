@@ -2,22 +2,31 @@ package com.example.azotamini.core.model;
 
 import com.google.gson.annotations.SerializedName;
 
+/**
+ * Model đại diện cho thông tin hồ sơ người dùng trong hệ thống (bảng `profiles`).
+ */
 public class UserProfile {
+    /** ID duy nhất của người dùng (khớp với UUID của Supabase Auth) */
     @SerializedName("id")
     public String id;
     
+    /** Họ và tên hiển thị */
     @SerializedName("full_name")
     public String fullName;
     
+    /** Địa chỉ email */
     @SerializedName("email")
     public String email;
     
+    /** Vai trò của người dùng: TEACHER (Giáo viên) hoặc STUDENT (Sinh viên) */
     @SerializedName("role")
     public String role;
 
+    /** Đường dẫn URL đến ảnh đại diện trên Supabase Storage */
     @SerializedName("avatar_url")
     public String avatarUrl;
 
+    /** Mốc thời gian tạo tài khoản */
     @SerializedName("created_at")
     public String createdAt;
 

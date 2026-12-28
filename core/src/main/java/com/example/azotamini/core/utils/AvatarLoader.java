@@ -24,6 +24,11 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 
+/**
+ * Tiện ích tải và hiển thị ảnh đại diện (Avatar).
+ * Hỗ trợ bộ nhớ đệm (LruCache), tải ảnh bất đồng bộ qua OkHttpClient và cắt ảnh thành hình tròn (Circular Bitmap).
+ * Nếu không có avatar, tự động hiển thị ký tự viết tắt đại diện cho tên (Fallback TextView).
+ */
 public class AvatarLoader {
     private static final int MAX_MEMORY = (int) (Runtime.getRuntime().maxMemory() / 1024);
     private static final int CACHE_SIZE = Math.max(1024, MAX_MEMORY / 8);
@@ -43,6 +48,15 @@ public class AvatarLoader {
     private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(3);
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
 
+    /**
+     * Tải ảnh đại diện từ URL và hiển thị lên ImageView.
+     * Nếu URL rỗng hoặc lỗi, ẩn ImageView và hiển thị TextView fallback chứa chữ cái đầu tiên của họ tên.
+     *
+     * @param imageView   ImageView dùng để hiển thị avatar
+     * @param tvFallback  TextView hiển thị ký tự đại diện khi không có ảnh
+     * @param avatarUrl   Đường dẫn URL của ảnh đại diện
+     * @param fullName    Họ tên người dùng
+     */
     public static void loadAvatar(ImageView imageView, TextView tvFallback, String avatarUrl, String fullName) {
         String initial = getInitial(fullName);
         if (tvFallback != null) {
@@ -100,6 +114,12 @@ public class AvatarLoader {
         });
     }
 
+    /**
+     * Chuyển đổi Bitmap hình chữ nhật thành Bitmap hình tròn bo góc.
+     *
+     * @param bitmap Bitmap gốc
+     * @return Bitmap hình tròn
+     */
     public static Bitmap getCircularBitmap(Bitmap bitmap) {
         if (bitmap == null) return null;
         int size = Math.min(bitmap.getWidth(), bitmap.getHeight());
@@ -123,6 +143,9 @@ public class AvatarLoader {
         return output;
     }
 
+    /**
+     * Lấy ký tự viết tắt đầu tiên của tên (ví dụ: "Nguyễn Văn A" -> "A").
+     */
     private static String getInitial(String fullName) {
         if (fullName == null || fullName.trim().isEmpty()) {
             return "?";

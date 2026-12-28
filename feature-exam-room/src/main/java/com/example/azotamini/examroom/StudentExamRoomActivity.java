@@ -44,6 +44,11 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Activity trung tâm làm bài thi dành cho Sinh viên (Student Exam Room).
+ * Xử lý tải câu hỏi, xáo trộn câu hỏi/đáp án, lưu nháp tiến độ (Draft Store), đếm ngược thời gian thi,
+ * chống gian lận (bắt sự kiện chuyển tab/rời app, chụp ảnh màn hình, chia màn hình) và nộp bài chấm điểm tự động.
+ */
 public class StudentExamRoomActivity extends AppCompatActivity {
     private ExamActivityRoomBinding binding;
     private SessionManager sessionManager;

@@ -40,6 +40,11 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Màn hình Báo cáo & Kết quả Chi tiết của Phiên thi dành cho Giáo viên (Teacher Room Result Detail Activity).
+ * Thống kê tổng quan phiên thi (điểm trung bình, cao nhất, thấp nhất, tổng số vi phạm),
+ * hiển thị bảng danh sách điểm thi của từng sinh viên và hỗ trợ xuất báo cáo định dạng file Excel (.xlsx).
+ */
 public class TeacherRoomResultDetailActivity extends AppCompatActivity {
     private TeacherActivityRoomResultDetailBinding binding;
     private SupabaseRestApi api;

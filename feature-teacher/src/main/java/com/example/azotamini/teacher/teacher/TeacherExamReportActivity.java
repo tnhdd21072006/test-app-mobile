@@ -37,6 +37,10 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Màn hình Báo cáo kết quả bài thi dành cho Giáo viên (Teacher Exam Report Activity).
+ * Hiển thị danh sách kết quả lượt nộp bài của sinh viên và phân tích biểu đồ/thống kê điểm số.
+ */
 public class TeacherExamReportActivity extends AppCompatActivity {
     private TeacherActivityExamReportBinding binding;
     private SupabaseRestApi api;

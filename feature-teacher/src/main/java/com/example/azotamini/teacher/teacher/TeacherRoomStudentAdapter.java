@@ -11,6 +11,9 @@ import com.example.azotamini.teacher.databinding.TeacherItemRoomStudentBinding;
 
 import java.util.List;
 
+/**
+ * Adapter RecyclerView hiển thị danh sách thí sinh đang làm bài thi trực tuyến trong màn hình Sảnh phòng thi.
+ */
 public class TeacherRoomStudentAdapter extends RecyclerView.Adapter<TeacherRoomStudentAdapter.ViewHolder> {
     private final List<RoomParticipant> submissions;
 

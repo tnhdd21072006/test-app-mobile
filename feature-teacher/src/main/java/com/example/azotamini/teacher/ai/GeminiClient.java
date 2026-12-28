@@ -30,6 +30,10 @@ import retrofit2.Response;
 import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
 
+/**
+ * Client xử lý kết nối AI Google Gemini để trích xuất tự động câu hỏi từ đề thi PDF/văn bản.
+ * Hỗ trợ chuyển đổi linh hoạt (fallback) giữa các model Gemini (Flash 3.5, 2.5, 2.0, 1.5) khi bị giới hạn hạn ngạch (Rate Limit 429).
+ */
 public class GeminiClient {
     private static GeminiClient instance;
     private final GeminiApiService apiService;
@@ -49,9 +53,13 @@ public class GeminiClient {
             "gemini-1.5-pro"
     };
 
+    /** Interface nhận phản hồi kết quả phân tích câu hỏi từ Gemini API */
     public interface ExtractionCallback {
+        /** Cập nhật trạng thái tiến trình xử lý (ví dụ: "Đang thử model gemini-2.5-flash...") */
         void onStatusUpdate(String statusText);
+        /** Trả về danh sách câu hỏi đã được trích xuất thành công */
         void onSuccess(List<ParsedQuestion> questions);
+        /** Báo lỗi khi tất cả các model đều thất bại hoặc API key không hợp lệ */
         void onError(List<String> modelErrors, boolean isApiKeyError);
     }
 

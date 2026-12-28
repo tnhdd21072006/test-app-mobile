@@ -24,6 +24,11 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Màn hình Phòng chờ làm bài thi dành cho Sinh viên (Student Waiting Activity).
+ * Thực hiện polling kiểm tra trạng thái phòng thi từ server mỗi 3 giây.
+ * Khi giáo viên mở phòng thi/bắt đầu bài thi, tự động chuyển sinh viên vào `StudentExamRoomActivity`.
+ */
 public class StudentWaitingActivity extends AppCompatActivity {
     private StudentActivityWaitingBinding binding;
     private SupabaseRestApi api;
@@ -40,6 +45,7 @@ public class StudentWaitingActivity extends AppCompatActivity {
     private boolean shuffleOptions;
     private boolean allowViewAnswers;
 
+    /** Handler thực hiện kiểm tra trạng thái phòng thi định kỳ (Polling) */
     private Handler pollingHandler = new Handler(Looper.getMainLooper());
     private Runnable pollingRunnable = new Runnable() {
         @Override
@@ -61,6 +67,12 @@ public class StudentWaitingActivity extends AppCompatActivity {
         sessionManager = new SessionManager(this);
 
         examId = getIntent().getStringExtra("EXAM_ID");
+        if (examId != null) examId = examId.trim();
+        if (examId == null || examId.isEmpty()) {
+            Toast.makeText(this, "Không xác định được ID đề thi", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
         roomId = getIntent().getStringExtra("EXTRA_ROOM_ID");
         roomCode = getIntent().getStringExtra("EXAM_CODE");
         examTitle = getIntent().getStringExtra("EXAM_TITLE");
@@ -158,7 +170,7 @@ public class StudentWaitingActivity extends AppCompatActivity {
                         return;
                     }
 
-                    if (!examId.equals(room.examId) || (roomId != null && !roomId.equals(room.id))) {
+                    if (examId == null || !examId.equals(room.examId) || (roomId != null && !roomId.equals(room.id))) {
                         handleRoomClosed();
                         return;
                     }
@@ -200,15 +212,23 @@ public class StudentWaitingActivity extends AppCompatActivity {
         Map<String, Object> data = new HashMap<>();
         data.put("status", newStatus);
         
+        binding.btnLeave.setEnabled(false);
+        
         api.updateRoomParticipantStatus("eq." + examId, "eq." + roomCode, "eq." + sessionManager.getUserId(), data).enqueue(new Callback<Void>() {
             @Override
             public void onResponse(Call<Void> call, Response<Void> response) {
-                enterExamRoom();
+                if (response.isSuccessful()) {
+                    enterExamRoom();
+                } else {
+                    binding.btnLeave.setEnabled(true);
+                    Toast.makeText(StudentWaitingActivity.this, "Không cập nhật được trạng thái vào phòng. Vui lòng kiểm tra mạng và thử lại.", Toast.LENGTH_SHORT).show();
+                }
             }
 
             @Override
             public void onFailure(Call<Void> call, Throwable t) {
-                enterExamRoom();
+                binding.btnLeave.setEnabled(true);
+                Toast.makeText(StudentWaitingActivity.this, "Không cập nhật được trạng thái vào phòng. Vui lòng kiểm tra mạng và thử lại.", Toast.LENGTH_SHORT).show();
             }
         });
     }
@@ -237,7 +257,12 @@ public class StudentWaitingActivity extends AppCompatActivity {
 
     private void leaveRoom() {
         pollingHandler.removeCallbacks(pollingRunnable);
-        api.deleteRoomParticipant("eq." + examId, "eq." + roomCode, "eq." + sessionManager.getUserId()).enqueue(new Callback<Void>() {
+        String studentId = sessionManager.getUserId();
+        if (examId == null || examId.isEmpty() || studentId == null || studentId.isEmpty()) {
+            finish();
+            return;
+        }
+        api.deleteRoomParticipant("eq." + examId, "eq." + roomCode, "eq." + studentId).enqueue(new Callback<Void>() {
             @Override
             public void onResponse(Call<Void> call, Response<Void> response) {
                 finish();

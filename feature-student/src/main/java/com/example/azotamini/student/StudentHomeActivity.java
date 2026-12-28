@@ -36,6 +36,11 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Màn hình chính dành cho Sinh viên (Student Home Activity).
+ * Cho phép sinh viên nhập mã phòng thi hoặc quét mã QR để vào phòng thi,
+ * xem lịch sử các bài thi đã nộp, sắp xếp lịch sử và quản lý thông tin tài khoản.
+ */
 public class StudentHomeActivity extends AppCompatActivity {
     private StudentActivityHomeBinding binding;
     private SessionManager sessionManager;
@@ -45,7 +50,8 @@ public class StudentHomeActivity extends AppCompatActivity {
     private final androidx.activity.result.ActivityResultLauncher<String> chooseQrImage = registerForActivityResult(
             new androidx.activity.result.contract.ActivityResultContracts.GetContent(), this::decodeQrImage);
     
-    private int currentTab = 0; // 0 = Home, 1 = History
+    /** Quản lý tab hiện tại: 0 = Trang chủ, 1 = Lịch sử làm bài */
+    private int currentTab = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -377,15 +383,27 @@ public class StudentHomeActivity extends AppCompatActivity {
                 .setTitle("Chọn mã QR phòng thi")
                 .setItems(new String[]{"Quét bằng camera", "Chọn ảnh từ thư viện"}, (dialog, choice) -> {
                     if (choice == 0) {
-                        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(this)
+                        com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions options = new com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                                .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+                                .build();
+                        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(this, options)
                                 .startScan()
                                 .addOnSuccessListener(barcode -> handleRoomQr(barcode.getRawValue()))
                                 .addOnFailureListener(error -> {
-                                    if (!(error instanceof com.google.android.gms.common.api.ApiException)
-                                            || ((com.google.android.gms.common.api.ApiException) error).getStatusCode()
-                                            != com.google.android.gms.common.api.CommonStatusCodes.CANCELED) {
-                                        Toast.makeText(this, "Không quét được mã QR. Hãy thử lại.", Toast.LENGTH_LONG).show();
+                                    if (error instanceof com.google.android.gms.common.api.ApiException) {
+                                        int statusCode = ((com.google.android.gms.common.api.ApiException) error).getStatusCode();
+                                        if (statusCode == com.google.android.gms.common.api.CommonStatusCodes.CANCELED) {
+                                            return;
+                                        }
+                                        android.util.Log.e("AzotaQR", "QR scan failed - Code: " + statusCode, error);
+                                        if (statusCode == com.google.mlkit.common.MlKitException.UNAVAILABLE || statusCode == 17) {
+                                            Toast.makeText(this, "Đang tải bộ quét QR từ Google Play, vui lòng bật mạng và thử lại sau vài giây", Toast.LENGTH_LONG).show();
+                                            return;
+                                        }
+                                    } else {
+                                        android.util.Log.e("AzotaQR", "QR scan failed", error);
                                     }
+                                    Toast.makeText(this, "Không quét được mã QR (" + error.getClass().getSimpleName() + "). Hãy thử lại.", Toast.LENGTH_LONG).show();
                                 });
                     } else {
                         chooseQrImage.launch("image/*");

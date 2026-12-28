@@ -41,6 +41,10 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Màn hình xem Chi tiết bài nộp của Sinh viên dành cho Giáo viên (Teacher Submission Detail Activity).
+ * Cho phép giáo viên theo dõi điểm số, xem lại toàn bộ câu hỏi/đáp án sinh viên đã làm và kiểm tra danh sách nhật ký vi phạm gian lận.
+ */
 public class TeacherSubmissionDetailActivity extends AppCompatActivity {
 
     private static final String TAG = "SubmissionDetailDebug";

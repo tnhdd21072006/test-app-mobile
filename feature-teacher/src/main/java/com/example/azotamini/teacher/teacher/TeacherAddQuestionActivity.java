@@ -16,6 +16,10 @@ import com.example.azotamini.teacher.databinding.TeacherActivityAddQuestionBindi
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Màn hình Thêm/Sửa Câu hỏi dành cho Giáo viên (Teacher Add Question Activity).
+ * Cho phép nhập nội dung câu hỏi và cấu hình 4 đáp án A, B, C, D (chọn 1 đáp án đúng).
+ */
 public class TeacherAddQuestionActivity extends AppCompatActivity {
     private TeacherActivityAddQuestionBinding binding;
     private String examId;

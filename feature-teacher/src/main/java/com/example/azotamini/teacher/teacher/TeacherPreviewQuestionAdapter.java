@@ -18,6 +18,9 @@ import com.example.azotamini.teacher.databinding.TeacherItemPreviewQuestionBindi
 
 import java.util.List;
 
+/**
+ * Adapter RecyclerView hiển thị xem trước và cho phép chỉnh sửa trực tiếp các câu hỏi trích xuất bởi AI từ PDF.
+ */
 public class TeacherPreviewQuestionAdapter extends RecyclerView.Adapter<TeacherPreviewQuestionAdapter.ViewHolder> {
     private final List<ParsedQuestion> questions;
     private final OnQuestionActionListener listener;

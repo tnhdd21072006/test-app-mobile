@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Layout BottomSheet chứa lưới danh sách toàn bộ câu hỏi trong bài thi -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:padding="16dp">
 
+    <!-- Tiêu đề "Danh sách câu hỏi" -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -15,6 +17,7 @@
         android:textColor="@color/exam_color_text_primary"
         android:layout_marginBottom="16dp" />
 
+    <!-- RecyclerView danh sách các câu hỏi dạng lưới (Grid 5 cột) -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/exam_rv_questions_grid"
         android:layout_width="match_parent"

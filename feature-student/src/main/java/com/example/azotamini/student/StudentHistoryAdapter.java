@@ -16,12 +16,18 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Adapter RecyclerView hiển thị danh sách lịch sử bài thi đã làm của sinh viên.
+ * Hiển thị tên bài thi, mã phòng, điểm số, thời gian nộp bài và các tag trạng thái.
+ */
 public class StudentHistoryAdapter extends RecyclerView.Adapter<StudentHistoryAdapter.ViewHolder> {
     private final List<Submission> submissions;
     private final Map<String, String> realRoomNames = new HashMap<>();
     private final OnItemClickListener listener;
 
+    /** Interface xử lý sự kiện khi sinh viên bấm vào 1 bài thi trong lịch sử */
     public interface OnItemClickListener {
+        /** Được gọi khi click vào item bài thi trong lịch sử */
         void onItemClick(Submission submission);
     }
 

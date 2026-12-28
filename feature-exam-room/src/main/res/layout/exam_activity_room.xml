@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Layout Giao diện Phòng thi dành cho Sinh viên (Student Exam Room) -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -6,6 +7,7 @@
     android:layout_height="match_parent"
     android:background="@android:color/white">
 
+    <!-- Toolbar Tiêu đề phòng thi -->
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/exam_toolbar"
         android:layout_width="match_parent"
@@ -15,6 +17,7 @@
         android:background="?attr/colorSurface"
         app:title="@string/exam_room_title" />
 
+    <!-- Header chứa Đồng hồ đếm ngược, Tiến độ bài làm và Nút mở danh sách câu hỏi -->
     <LinearLayout
         android:id="@+id/exam_header"
         android:layout_width="match_parent"
@@ -25,6 +28,7 @@
         app:layout_constraintTop_toBottomOf="@id/exam_toolbar"
         android:gravity="center_vertical">
 
+        <!-- Đồng hồ đếm ngược thời gian còn lại -->
         <TextView
             android:id="@+id/exam_tv_timer"
             android:layout_width="0dp"
@@ -35,6 +39,7 @@
             android:textColor="@color/exam_color_text_primary"
             android:text="15:00" />
 
+        <!-- Hiển thị số câu đã làm / tổng số câu -->
         <TextView
             android:id="@+id/exam_tv_progress"
             android:layout_width="wrap_content"
@@ -44,6 +49,7 @@
             android:text="Đã làm: 0/0"
             android:layout_marginEnd="10dp"/>
 
+        <!-- Nút mở BottomSheet danh sách câu hỏi -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/exam_btn_list"
             style="@style/Widget.Material3.Button.OutlinedButton"
@@ -53,6 +59,7 @@
             android:text="@string/exam_questions_list" />
     </LinearLayout>
 
+    <!-- Thanh chỉ báo phần trăm hoàn thành bài thi -->
     <com.google.android.material.progressindicator.LinearProgressIndicator
         android:id="@+id/exam_completion"
         android:layout_width="0dp"
@@ -64,6 +71,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@id/exam_header" />
 
+    <!-- Khu vực cuộn hiển thị nội dung câu hỏi và các lựa chọn đáp án -->
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -76,6 +84,7 @@
             android:orientation="vertical"
             android:padding="16dp">
 
+            <!-- Tiêu đề câu hỏi & CheckBox đánh dấu cờ phân vân -->
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
@@ -90,6 +99,7 @@
                     android:layout_centerVertical="true"
                     android:text="Câu 1" />
 
+                <!-- Checkbox cờ phân vân -->
                 <com.google.android.material.checkbox.MaterialCheckBox
                     android:id="@+id/exam_cb_uncertain"
                     android:layout_width="wrap_content"
@@ -99,6 +109,7 @@
                     android:text="@string/exam_uncertain" />
             </RelativeLayout>
 
+            <!-- Nội dung văn bản câu hỏi -->
             <TextView
                 android:id="@+id/exam_tv_q_content"
                 android:layout_width="match_parent"
@@ -109,6 +120,7 @@
                 android:layout_marginBottom="16dp"
                 android:text="" />
 
+            <!-- Container chứa danh sách các lựa chọn đáp án dạng RadioButton / Custom Option -->
             <LinearLayout
                 android:id="@+id/exam_ll_options"
                 android:layout_width="match_parent"
@@ -118,6 +130,7 @@
         </LinearLayout>
     </ScrollView>
 
+    <!-- ProgressBar tải dữ liệu câu hỏi -->
     <ProgressBar
         android:id="@+id/exam_loading"
         android:layout_width="wrap_content"
@@ -128,6 +141,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         android:visibility="gone" />
 
+    <!-- Thanh Footer chứa nút Câu trước, Câu tiếp và Nút Nộp bài -->
     <LinearLayout
         android:id="@+id/exam_footer"
         android:layout_width="match_parent"

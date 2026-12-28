@@ -12,6 +12,10 @@ import androidx.recyclerview.widget.RecyclerView;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Adapter RecyclerView hiển thị lưới danh sách câu hỏi trong BottomSheet bài làm.
+ * Đổi màu câu hỏi (đã làm / chưa làm) và hiển thị huy hiệu cờ phân vân (uncertain badge).
+ */
 public class GridQuestionAdapter extends RecyclerView.Adapter<GridQuestionAdapter.ViewHolder> {
     private final int totalQuestions;
     private final Map<String, String> selectedOptions;
@@ -19,10 +23,20 @@ public class GridQuestionAdapter extends RecyclerView.Adapter<GridQuestionAdapte
     private final java.util.List<com.example.azotamini.core.model.Question> questions;
     private final OnItemClickListener listener;
 
+    /** Interface xử lý sự kiện khi sinh viên bấm chọn 1 câu hỏi trong lưới câu hỏi */
     public interface OnItemClickListener {
+        /** Được gọi khi click vào ô câu hỏi tại vị trí chỉ định */
         void onItemClick(int position);
     }
 
+    /**
+     * Khởi tạo GridQuestionAdapter.
+     *
+     * @param questions       Danh sách các câu hỏi trong đề thi
+     * @param selectedOptions Map lưu đáp án đã chọn (QuestionID -> OptionID)
+     * @param uncertainIds    Set lưu danh sách ID câu hỏi được gắn cờ phân vân
+     * @param listener        Sự kiện click chọn chuyển đến câu hỏi
+     */
     public GridQuestionAdapter(java.util.List<com.example.azotamini.core.model.Question> questions, 
                                Map<String, String> selectedOptions, 
                                Set<String> uncertainIds, 

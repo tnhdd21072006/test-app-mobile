@@ -10,10 +10,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Lớp tiện ích kiểm tra và chuẩn hóa các câu hỏi trắc nghiệm sau khi trích xuất từ file PDF.
+ * Đảm bảo mỗi câu hỏi đủ 4 đáp án A-D và kiểm tra các lỗi thiếu nội dung, trùng lặp.
+ */
 public final class PdfQuestions {
     private PdfQuestions() {}
 
-    /** Keep missing A–D slots editable. Never fill them from the next question. */
+    /** Chuẩn hóa danh sách câu hỏi: lọc bỏ tiền tố "Câu X:", đảm bảo đủ 4 phương án A–D */
     public static void prepare(List<ParsedQuestion> questions) {
         for (ParsedQuestion q : questions) {
             if (q == null) throw new IllegalArgumentException("Câu hỏi không hợp lệ");

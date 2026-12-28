@@ -12,6 +12,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+/**
+ * Lớp tổng hợp dữ liệu báo cáo thống kê phòng thi (bảng điểm, xếp loại phân phổ điểm, tỷ lệ làm đúng từng câu).
+ */
 final class RoomReport {
     final String title;
     final String code;

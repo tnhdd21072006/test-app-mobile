@@ -23,6 +23,9 @@ import java.util.concurrent.Executors;
 
 import retrofit2.Response;
 
+/**
+ * ViewModel quản lý việc tổng hợp và xuất dữ liệu báo cáo kết quả thi ra file Excel bất đồng bộ trên luồng phụ.
+ */
 public class ReportViewModel extends AndroidViewModel {
     enum State { IDLE, LOADING, DISPLAY, PICK_FILE, PICKING, WRITING, SAVED, LOAD_FAILED, WRITE_FAILED }
 

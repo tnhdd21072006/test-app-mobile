@@ -12,7 +12,9 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
-/** Keep the same question ID when only its options need to be retried. */
+/**
+ * Lớp hỗ trợ ghi/lưu câu hỏi và danh sách đáp án lên cơ sở dữ liệu Supabase.
+ */
 final class QuestionWriter {
     private final SupabaseRestApi api;
     private final Question question;

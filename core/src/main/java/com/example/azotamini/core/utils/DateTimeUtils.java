@@ -10,16 +10,33 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
 
+/**
+ * Lớp tiện ích xử lý thời gian và định dạng ngày giờ.
+ * Hỗ trợ chuyển đổi chuỗi thời gian UTC ISO-8601 sang múi giờ Việt Nam (Asia/Ho_Chi_Minh),
+ * tính khoảng thời gian chênh lệch giữa hai mốc và parse thời gian ra Epoch milliseconds.
+ */
 public class DateTimeUtils {
 
     private static final String TAG = "DateTimeDebug";
 
+    /**
+     * Lấy thời gian hiện tại định dạng ISO-8601 UTC.
+     *
+     * @return Chuỗi thời gian hiện tại UTC (ví dụ: "2026-12-28T15:30:00.000Z")
+     */
     public static String nowUtcIso() {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
         sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
         return sdf.format(new Date());
     }
 
+    /**
+     * Định dạng chuỗi ngày giờ ISO sang giờ Việt Nam (Asia/Ho_Chi_Minh) theo mẫu pattern tùy chọn.
+     *
+     * @param isoString Chuỗi thời gian chuẩn ISO-8601
+     * @param pattern   Định dạng hiển thị mong muốn (mặc định "dd/MM/yyyy HH:mm:ss")
+     * @return Chuỗi ngày giờ đã định dạng theo múi giờ Việt Nam
+     */
     public static String formatVietnamDateTime(String isoString, String pattern) {
         if (isoString == null || isoString.trim().isEmpty()) {
             return "--";
@@ -99,6 +116,13 @@ public class DateTimeUtils {
         return isoString;
     }
 
+    /**
+     * Tính toán và trả về chuỗi văn bản mô tả thời gian chênh lệch (ví dụ: "15 phút", "1 giờ 20 phút") giữa 2 mốc ISO.
+     *
+     * @param startIso Mốc thời gian bắt đầu (ISO)
+     * @param endIso   Mốc thời gian kết thúc (ISO)
+     * @return Chuỗi mô tả khoảng thời gian (ví dụ: "45 giây", "12 phút", "1 giờ 10 phút")
+     */
     public static String formatDurationBetween(String startIso, String endIso) {
         if (startIso == null || startIso.trim().isEmpty() || endIso == null || endIso.trim().isEmpty()) {
             return "--";
@@ -136,6 +160,12 @@ public class DateTimeUtils {
         }
     }
 
+    /**
+     * Phân tích chuỗi ISO-8601 thành mốc thời gian Unix Epoch Milliseconds.
+     *
+     * @param isoString Chuỗi thời gian ISO
+     * @return Thời gian dạng Epoch Milliseconds (Long) hoặc null nếu không thể parse
+     */
     public static Long parseIsoToEpochMillis(String isoString) {
         if (isoString == null || isoString.trim().isEmpty()) return null;
         String s = isoString.trim().replace(" ", "T");

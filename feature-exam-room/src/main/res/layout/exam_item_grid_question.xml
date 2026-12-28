@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Layout một ô câu hỏi trong lưới danh sách câu hỏi BottomSheet -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:padding="4dp">
 
+    <!-- Số thứ tự câu hỏi trong ô lưới -->
     <TextView
         android:id="@+id/exam_tv_grid_number"
         android:layout_width="48dp"
@@ -17,6 +19,7 @@
         android:textColor="@color/exam_color_text_primary"
         android:text="1" />
 
+    <!-- Huy hiệu biểu thị cờ phân vân (gắn ở góc trên bên phải) -->
     <ImageView
         android:id="@+id/exam_iv_uncertain_badge"
         android:layout_width="16dp"

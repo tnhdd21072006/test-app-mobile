@@ -12,22 +12,45 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
-/** Only IDs and progress belong in saved state, never the full exam or its answer key. */
+/**
+ * Lớp quản lý trạng thái và tiến độ bài làm thi của sinh viên.
+ * Lưu giữ đáp án đã chọn, danh sách đặt cờ phân vân, thứ tự xáo trộn câu hỏi/đáp án,
+ * số lần vi phạm chuyển tab và đồng bộ thời gian tính giờ làm bài từ server.
+ */
 final class ExamProgress {
+    /** Map lưu trữ các lựa chọn đáp án (Question ID -> Option ID) */
     final Map<String, String> selections = new HashMap<>();
+    /** Tập hợp các ID câu hỏi được gắn cờ phân vân */
     final Set<String> flags = new HashSet<>();
+    /** Danh sách lưu thứ tự câu hỏi (sau khi xáo trộn nếu có) */
     private final List<String> questionOrder = new ArrayList<>();
+    /** Map lưu thứ tự các lựa chọn đáp án của từng câu hỏi */
     private final Map<String, List<String>> optionOrder = new HashMap<>();
+    /** Chỉ số câu hỏi hiện tại sinh viên đang làm */
     int index;
+    /** Số lần thoát/chuyển tab vi phạm gian lận */
     int violations;
+    /** Mốc thời gian đếm ngược kết thúc bài thi (Epoch/Elapsed millis) */
     long deadlineMillis;
     private long wallDeadlineMillis;
     private int boot = -1;
+    /** Thời điểm bắt đầu thi (ISO String UTC) */
     String startedAt;
+    /** Thời điểm nộp bài */
     String submittedAt;
+    /** ID bản ghi nộp bài (Submission ID) */
     String submissionId;
+    /** Đánh dấu xem đã thử tạo draft/submission chưa */
     boolean creationAttempted;
 
+    /**
+     * Chuẩn bị và đồng bộ danh sách câu hỏi/đáp án theo cấu hình xáo trộn.
+     *
+     * @param questions        Danh sách câu hỏi
+     * @param shuffleQuestions Cấu hình xáo câu hỏi
+     * @param shuffleOptions   Cấu hình xáo đáp án
+     * @return true nếu dữ liệu hợp lệ và khởi tạo thành công
+     */
     boolean prepare(List<Question> questions, boolean shuffleQuestions, boolean shuffleOptions) {
         if (questions == null || questions.isEmpty()) return false;
         boolean restoring = !questionOrder.isEmpty();
@@ -73,7 +96,9 @@ final class ExamProgress {
         return true;
     }
 
-    // elapsedRealtime survives process death but resets when Android restarts.
+    /**
+     * Đồng bộ mốc thời hạn deadline bài thi dựa vào thời gian thực từ máy chủ (Server Clock).
+     */
     void syncServerClock(String startedAt, String serverNow, int minutes, long elapsedNow, long wallNow, int currentBoot) {
         Long started = com.example.azotamini.core.utils.DateTimeUtils.parseIsoToEpochMillis(startedAt);
         Long server = com.example.azotamini.core.utils.DateTimeUtils.parseIsoToEpochMillis(serverNow);
@@ -85,6 +110,9 @@ final class ExamProgress {
         this.boot = currentBoot;
     }
 
+    /**
+     * Tính số mili-giây thời gian làm bài còn lại, đảm bảo chống gian lận thay đổi giờ hệ thống trên thiết bị.
+     */
     long remainingMillis(long now, int minutes, long wallNow, int currentBoot) {
         if (wallDeadlineMillis != 0 && (currentBoot != boot || currentBoot < 0)) {
             long remaining = Math.min(minutes * 60_000L, Math.max(0, wallDeadlineMillis - wallNow));
@@ -99,6 +127,9 @@ final class ExamProgress {
         return remaining;
     }
 
+    /**
+     * Tính thời gian làm bài còn lại dựa theo mốc deadline đã lưu.
+     */
     long remainingMillis(long now, int minutes) {
         if (deadlineMillis == 0) deadlineMillis = now + minutes * 60_000L;
         return Math.max(0, deadlineMillis - now);

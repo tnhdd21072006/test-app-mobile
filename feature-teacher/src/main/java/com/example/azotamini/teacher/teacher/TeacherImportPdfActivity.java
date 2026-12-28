@@ -46,6 +46,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import retrofit2.Call;
 
+/**
+ * Màn hình Nhập câu hỏi từ file PDF bằng AI Gemini (Teacher Import PDF Activity).
+ * Đọc dữ liệu file PDF, mã hóa Base64 và gửi lên Google Gemini API để phân tích tự động thành danh sách câu hỏi và đáp án.
+ */
 public class TeacherImportPdfActivity extends AppCompatActivity {
     private TeacherActivityImportPdfBinding binding;
     private String examId;

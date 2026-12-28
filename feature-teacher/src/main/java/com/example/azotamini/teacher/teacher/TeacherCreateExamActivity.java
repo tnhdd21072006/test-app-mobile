@@ -19,6 +19,11 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Màn hình Tạo mới Đề thi dành cho Giáo viên (Teacher Create Exam Activity).
+ * Cho phép nhập tiêu đề bài thi, chọn thời lượng thi, tải file PDF đề thi để AI Gemini tự động bóc tách câu hỏi,
+ * hoặc khởi tạo đề thi trống để giáo viên tự nhập câu hỏi thủ công.
+ */
 public class TeacherCreateExamActivity extends AppCompatActivity {
     private TeacherActivityCreateExamBinding binding;
     private SessionManager sessionManager;

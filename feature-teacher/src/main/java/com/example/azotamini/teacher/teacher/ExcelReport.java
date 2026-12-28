@@ -11,7 +11,10 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-/** Minimal Office Open XML workbook. User text is always an inline string, never a formula. */
+/**
+ * Lớp hỗ trợ xuất báo cáo bảng điểm và phân tích kết quả thi ra tập tin Excel (.xlsx).
+ * Tự động ghi cấu trúc file Office Open XML nén Zip với các Sheet: Bảng điểm, Tổng quan, Từng câu.
+ */
 final class ExcelReport {
     private static final String SHEET = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static final String REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";

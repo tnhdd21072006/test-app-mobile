@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Layout Giao diện Xem Chi tiết bài nộp của Sinh viên (Student Submission Detail Activity) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/rootLayout"
@@ -7,6 +8,7 @@
     android:orientation="vertical"
     android:background="#F4F6FB">
 
+    <!-- AppBar Toolbar và TabLayout 3 Tab (Tổng quan, Chi tiết câu hỏi, Gian lận) -->
     <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
@@ -21,6 +23,7 @@
             app:navigationIcon="@android:drawable/ic_menu_revert"
             app:navigationIconTint="#263F9E"/>
 
+        <!-- TabLayout điều hướng các góc nhìn bài nộp -->
         <com.google.android.material.tabs.TabLayout
             android:id="@+id/tabLayout"
             android:layout_width="match_parent"

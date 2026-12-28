@@ -25,10 +25,17 @@ import okhttp3.WebSocketListener;
 import retrofit2.Call;
 import retrofit2.Callback;
 
+/**
+ * Lớp bảo vệ phiên đăng nhập đơn (Single Session Guard).
+ * Giám sát và đảm bảo mỗi tài khoản người dùng chỉ đăng nhập trên 1 thiết bị tại một thời điểm.
+ * Sử dụng WebSocket Supabase Realtime kết hợp cơ chế Polling để phát hiện khi tài khoản bị đăng nhập ở thiết bị khác.
+ */
 public class SingleSessionGuard {
     private static final String TAG = "SingleSessionDebug";
 
+    /** Interface lắng nghe sự kiện phiên bị hủy/đăng nhập từ nơi khác */
     public interface SessionKickCallback {
+        /** Được gọi khi tài khoản bị kick do thiết bị khác đăng nhập */
         void onSessionKicked(String deviceLabel);
     }
 
@@ -51,6 +58,7 @@ public class SingleSessionGuard {
     private Runnable pollingRunnable;
     private int refCounter = 1;
 
+    /** Khởi tạo SingleSessionGuard với Context, SessionManager và callback thông báo */
     public SingleSessionGuard(Context context, SessionManager sessionManager, SessionKickCallback callback) {
         this.context = context.getApplicationContext();
         this.sessionManager = sessionManager;
@@ -62,6 +70,7 @@ public class SingleSessionGuard {
                 .build();
     }
 
+    /** Lấy nhãn thông tin thiết bị hiện tại (Hãng sản xuất + Model) */
     public static String getDeviceLabel() {
         String manufacturer = Build.MANUFACTURER != null ? Build.MANUFACTURER : "";
         String model = Build.MODEL != null ? Build.MODEL : "";
@@ -78,6 +87,7 @@ public class SingleSessionGuard {
         return Character.toUpperCase(first) + str.substring(1);
     }
 
+    /** Bắt đầu giám sát phiên qua WebSocket và Polling định kỳ */
     public synchronized void start() {
         if (isExplicitlyStopped) return;
         
@@ -316,6 +326,7 @@ public class SingleSessionGuard {
         }
     }
 
+    /** Dừng giám sát phiên (đóng kết nối WebSocket và hủy các Runnable định kỳ) */
     public synchronized void stop() {
         isExplicitlyStopped = true;
         if (pollingRunnable != null) {
